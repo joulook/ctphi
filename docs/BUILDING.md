@@ -1,0 +1,93 @@
+# Building ctphi
+
+## Requirements
+
+- A JDK 17. Gradle uses a JDK 17 that it finds on the machine, for example the one in `JAVA_HOME`,
+  and never downloads one. If yours is elsewhere, name it:
+  `./gradlew -Porg.gradle.java.installations.paths=/path/to/jdk-17 check`, or put that property in
+  `~/.gradle/gradle.properties`.
+- Python 3.13 or later, for `diffTest` only.
+
+Pinned versions: Gradle 8.4, through the wrapper, which checks a downloaded distribution against
+`distributionSha256Sum`; JUnit Jupiter 5.13.4 and JUnit Platform Launcher 1.13.4, for the tests
+only. The build uses only Gradle's core plugins.
+
+## Tasks
+
+```
+./gradlew check        # compile, test and run the checks below
+./gradlew installDist  # install the command to build/install/ctphi/bin/ctphi
+./gradlew diffTest     # run the Python tests in oracles/
+./gradlew kronosTest -Pctphi.kronosDir=<dir>  # Kronos model tests (none yet)
+```
+
+- `test` and `check` do not need Python.
+- `diffTest` runs only a smoke test of the Python environment; no reference oracle exists yet. It
+  uses `python3` from `PATH`, or the interpreter given with `-Pctphi.python` (a relative path is
+  resolved against the repository root). It fails with a message if the interpreter is missing or
+  is not Python 3.13 or later, if no test ran (none found, or all skipped), or if the interpreter
+  check or the test run takes longer than the time limit. The limit applies to each of the two
+  separately; it is 600 seconds by default and can be set with `-Pctphi.pythonTimeout=<seconds>`
+  (1 to 86400). When the limit is reached, the waiting is interrupted or the JVM of the build shuts
+  down, the build makes a best-effort attempt to kill the interpreter and the processes it has
+  started that are visible at that moment. Processes that have detached themselves or been
+  reparented, and processes left running after the interpreter exits normally, may remain.
+  The full output is kept in `build/tmp/diffTest/`; only its end is shown.
+- `kronosTest` is skipped, with a message, when `-Pctphi.kronosDir` is not given. No test on Kronos
+  models exists yet, so with a directory it currently runs nothing.
+
+## What `check` verifies
+
+Besides compiling with `--release 17`, all lint warnings as errors, and running the tests:
+
+- every documentation comment of the main code, down to package-private members, through the
+  compiler's doclint, and the Javadoc of every module that declares types;
+- every compiled package has a `package-info.java` in its source directory. Only the existence of
+  that file is checked: a missing or empty package description is not detected;
+- the module declarations: each module requires only the modules it is allowed to, uses and
+  provides no services, is not open and opens no package, exports at most its `api` package, and
+  holds only packages under its own name; each module comes from the project of the same name.
+  These rules concern module declarations; they do not detect reflection;
+- the runtime class path of every module holds only modules of this build;
+- the installed command: its `lib` directory holds exactly the ctphi module jars, and
+  `ctphi --version` runs on the module path and prints the version.
+
+The jars and the distribution archives are reproducible: they do not depend on file times, file
+system order or the umask. The installed tree under `build/install` is not covered by this; its
+file modes follow the umask.
+
+## Building without network access
+
+The build needs nothing beyond the Gradle distribution and the JUnit artifacts.
+
+- `--offline` makes Gradle resolve dependencies from its cache only, for example
+  `./gradlew --offline check installDist`.
+- `--offline` does not cover the wrapper's own download of Gradle. The wrapper looks for an unpacked
+  distribution in `$GRADLE_USER_HOME/wrapper/dists/gradle-8.4-bin/<hash>/` and uses it without
+  network access when it is there with its marker file `gradle-8.4-bin.zip.ok`. To prepare an
+  offline machine, run the wrapper once on a connected machine and copy that directory, or run an
+  installed Gradle 8.4 directly (`gradle --offline check`). The wrapper checks the checksum only
+  when it downloads; an unpacked distribution is used as it is.
+- To build from a shared dependency cache without writing to it, point `GRADLE_RO_DEP_CACHE` at
+  that cache's `caches` directory and `GRADLE_USER_HOME` at a writable directory of your own.
+
+## Layout
+
+The modules are in place, but apart from `ctphi-cli` they are still empty; the table gives the role
+of each. Each `ctphi-<name>` directory is a Java module named `io.github.joulook.ctphi.<name>`.
+
+| Directory | Role |
+|---|---|
+| `ctphi-core` | exact arithmetic, model types, graph storage, diagnostics, resource budgets |
+| `ctphi-syntax` | readers and static checks for `.ctm`, `.ctp` and `.tg` files |
+| `ctphi-frontend` | the discrete timed graph of a network; the writer of composed models |
+| `ctphi-compile` | the property compiler |
+| `ctphi-graph` | reachability, strongly connected components, divergence |
+| `ctphi-obs`, `ctphi-lbl` | the observer and labeling back ends |
+| `ctphi-span`, `ctphi-causal` | fixed-span and causal-color checks |
+| `ctphi-combine` | the verdict combiner |
+| `ctphi-evidence` | certificates and explanations |
+| `ctphi-replay` | the independent certificate checker; it declares no dependency on the back ends |
+| `ctphi-cli` | the `ctphi` command |
+| `oracles` | the place of the Python reference oracles; today only an environment smoke test |
+| `buildSrc` | the build's own task types |

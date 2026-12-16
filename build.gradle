@@ -1,0 +1,170 @@
+/*
+ * Copyright 2026 The ctphi Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import io.github.joulook.ctphi.gradle.DeclaresTypes
+import io.github.joulook.ctphi.gradle.KronosDirectoryCheck
+import io.github.joulook.ctphi.gradle.PackageInfoCheck
+import io.github.joulook.ctphi.gradle.ProjectOnlyClasspathCheck
+import io.github.joulook.ctphi.gradle.PythonTestTask
+
+// Build logic shared by every ctphi module. Only Gradle's core plugins are used, so the build needs
+// nothing beyond the Gradle distribution and the JUnit artifacts.
+
+def junitJupiterVersion = '5.13.4'
+def junitPlatformVersion = '1.13.4'
+
+// Which ctphi modules each module may depend on. The module descriptors (module-info.java) declare the
+// same dependencies; the architecture test checks the descriptors against its own copy of this table.
+def moduleDependencies = [
+    'ctphi-core'    : [],
+    'ctphi-syntax'  : ['ctphi-core'],
+    'ctphi-frontend': ['ctphi-core'],
+    'ctphi-compile' : ['ctphi-core'],
+    'ctphi-graph'   : ['ctphi-core'],
+    'ctphi-obs'     : ['ctphi-core', 'ctphi-graph'],
+    'ctphi-lbl'     : ['ctphi-core', 'ctphi-graph', 'ctphi-obs'],
+    'ctphi-span'    : ['ctphi-core', 'ctphi-graph'],
+    'ctphi-causal'  : ['ctphi-core', 'ctphi-graph'],
+    'ctphi-combine' : ['ctphi-core'],
+    'ctphi-evidence': ['ctphi-core', 'ctphi-graph'],
+    'ctphi-replay'  : ['ctphi-core', 'ctphi-syntax', 'ctphi-frontend'],
+    'ctphi-cli'     : ['ctphi-core', 'ctphi-syntax', 'ctphi-frontend', 'ctphi-compile', 'ctphi-graph',
+                       'ctphi-obs', 'ctphi-lbl', 'ctphi-span', 'ctphi-causal', 'ctphi-combine',
+                       'ctphi-evidence', 'ctphi-replay'],
+]
+
+// Values read from the command line (-P...) while the build is configured.
+def kronosDirectory = providers.gradleProperty('ctphi.kronosDir')
+def kronosGiven = kronosDirectory.present && !kronosDirectory.get().trim().isEmpty()
+
+tasks.register('diffTest', PythonTestTask) {
+    group = 'verification'
+    description = 'Runs the Python tests in oracles/ (-Pctphi.python=<interpreter>, default python3).'
+    interpreter = providers.gradleProperty('ctphi.python').orElse('python3')
+    baseDirectory = layout.projectDirectory
+    searchPath = providers.environmentVariable('PATH')
+    testDirectory = layout.projectDirectory.dir('oracles')
+    timeoutSeconds = providers.gradleProperty('ctphi.pythonTimeout').orElse('600')
+}
+
+tasks.register('kronosTest', KronosDirectoryCheck) {
+    group = 'verification'
+    description = 'Runs the tests on Kronos models from -Pctphi.kronosDir=<directory>; skipped when it is not set.'
+    directory = kronosDirectory
+    baseDirectory = layout.projectDirectory
+}
+
+// Archives (jars, distributions) depend neither on file times, nor on file system order, nor on the
+// umask, so a build gives the same bytes every time.
+allprojects {
+    tasks.withType(AbstractArchiveTask).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+        dirPermissions { unix('rwxr-xr-x') }
+        filePermissions { unix('rw-r--r--') }
+    }
+}
+
+subprojects {
+    apply plugin: 'java-library'
+
+    group = 'io.github.joulook.ctphi'
+
+    repositories {
+        mavenCentral()
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(17)
+        }
+    }
+
+    dependencies {
+        moduleDependencies[project.name].each { String dependency ->
+            implementation project(":${dependency}")
+        }
+        testImplementation "org.junit.jupiter:junit-jupiter:${junitJupiterVersion}"
+        testRuntimeOnly "org.junit.platform:junit-platform-launcher:${junitPlatformVersion}"
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 17
+        options.encoding = 'UTF-8'
+        options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+    }
+
+    // Every documentation comment of the main code, down to package-private members, is checked
+    // while compiling, so a module is checked even before it declares any type.
+    tasks.named('compileJava', JavaCompile) {
+        options.compilerArgs.add('-Xdoclint:all/package')
+    }
+
+    tasks.named('javadoc', Javadoc) {
+        options.encoding = 'UTF-8'
+        options.memberLevel = JavadocMemberLevel.PACKAGE
+        options.addStringOption('-show-packages', 'all')
+        options.addBooleanOption('Xdoclint:all', true)
+        options.addBooleanOption('Werror', true)
+        // The javadoc tool refuses a module that declares no type yet.
+        onlyIf(new DeclaresTypes())
+    }
+
+    def packageInfoCheck = tasks.register('packageInfoCheck', PackageInfoCheck) {
+        group = 'verification'
+        description = 'Checks that every compiled package of the main code has a package-info.java.'
+        classesDirectory = sourceSets.main.java.classesDirectory
+        sourceRoots.from(sourceSets.main.java.sourceDirectories)
+        projectName = project.name
+        markerFile = layout.buildDirectory.file('checks/packageInfoCheck.txt')
+    }
+
+    def projectOnlyClasspathCheck = tasks.register('projectOnlyClasspathCheck', ProjectOnlyClasspathCheck) {
+        group = 'verification'
+        description = 'Checks that the runtime class path holds ctphi modules only.'
+        def runtime = configurations.runtimeClasspath
+        classpathFiles.from(runtime)
+        artifacts = runtime.incoming.artifacts.resolvedArtifacts
+        allowedProjects = rootProject.subprojects.collect { it.path }
+        projectName = project.name
+    }
+
+    tasks.named('check') {
+        dependsOn tasks.named('javadoc'), packageInfoCheck, projectOnlyClasspathCheck
+    }
+
+    tasks.named('test', Test) {
+        useJUnitPlatform {
+            excludeTags 'kronos'
+        }
+    }
+
+    tasks.register('kronosTest', Test) {
+        group = 'verification'
+        description = 'Runs the tests tagged "kronos" on the models in -Pctphi.kronosDir=<directory>.'
+        dependsOn rootProject.tasks.named('kronosTest')
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        useJUnitPlatform {
+            includeTags 'kronos'
+        }
+        enabled = kronosGiven
+        if (kronosGiven) {
+            systemProperty 'ctphi.kronosDir',
+                    rootProject.projectDir.toPath().resolve(kronosDirectory.get()).toAbsolutePath().toString()
+        }
+    }
+}
