@@ -1,0 +1,22 @@
+# Gradle
+.gradle/
+build/
+
+# Python
+__pycache__/
+*.pyc
+
+# IDEs and editors
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+/bin/
+/*/bin/
+/out/
+/*/out/
+
+# Operating systems
+.DS_Store

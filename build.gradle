@@ -1,0 +1,108 @@
+/*
+ * Copyright 2026 The ctphi Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import io.github.joulook.ctphi.gradle.DeclaresTypes
+
+// Build logic shared by every ctphi module. Only Gradle's core plugins are used, so the build needs
+// nothing beyond the Gradle distribution and the JUnit artifacts.
+
+def junitJupiterVersion = '5.13.4'
+def junitPlatformVersion = '1.13.4'
+
+// Which ctphi modules each module may depend on. The module descriptors (module-info.java) declare the
+// same dependencies.
+def moduleDependencies = [
+    'ctphi-core'    : [],
+    'ctphi-syntax'  : ['ctphi-core'],
+    'ctphi-frontend': ['ctphi-core'],
+    'ctphi-compile' : ['ctphi-core'],
+    'ctphi-graph'   : ['ctphi-core'],
+    'ctphi-obs'     : ['ctphi-core', 'ctphi-graph'],
+    'ctphi-lbl'     : ['ctphi-core', 'ctphi-graph', 'ctphi-obs'],
+    'ctphi-span'    : ['ctphi-core', 'ctphi-graph'],
+    'ctphi-causal'  : ['ctphi-core', 'ctphi-graph'],
+    'ctphi-combine' : ['ctphi-core'],
+    'ctphi-evidence': ['ctphi-core', 'ctphi-graph'],
+    'ctphi-replay'  : ['ctphi-core', 'ctphi-syntax', 'ctphi-frontend'],
+    'ctphi-cli'     : ['ctphi-core', 'ctphi-syntax', 'ctphi-frontend', 'ctphi-compile', 'ctphi-graph',
+                       'ctphi-obs', 'ctphi-lbl', 'ctphi-span', 'ctphi-causal', 'ctphi-combine',
+                       'ctphi-evidence', 'ctphi-replay'],
+]
+
+// Archives (jars, distributions) depend neither on file times, nor on file system order, nor on the
+// umask, so a build gives the same bytes every time.
+allprojects {
+    tasks.withType(AbstractArchiveTask).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+        dirPermissions { unix('rwxr-xr-x') }
+        filePermissions { unix('rw-r--r--') }
+    }
+}
+
+subprojects {
+    apply plugin: 'java-library'
+
+    group = 'io.github.joulook.ctphi'
+
+    repositories {
+        mavenCentral()
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(17)
+        }
+    }
+
+    dependencies {
+        moduleDependencies[project.name].each { String dependency ->
+            implementation project(":${dependency}")
+        }
+        testImplementation "org.junit.jupiter:junit-jupiter:${junitJupiterVersion}"
+        testRuntimeOnly "org.junit.platform:junit-platform-launcher:${junitPlatformVersion}"
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 17
+        options.encoding = 'UTF-8'
+        options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+    }
+
+    // Every documentation comment of the main code, down to package-private members, is checked
+    // while compiling, so a module is checked even before it declares any type.
+    tasks.named('compileJava', JavaCompile) {
+        options.compilerArgs.add('-Xdoclint:all/package')
+    }
+
+    tasks.named('javadoc', Javadoc) {
+        options.encoding = 'UTF-8'
+        options.memberLevel = JavadocMemberLevel.PACKAGE
+        options.addStringOption('-show-packages', 'all')
+        options.addBooleanOption('Xdoclint:all', true)
+        options.addBooleanOption('Werror', true)
+        // The javadoc tool refuses a module that declares no type yet.
+        onlyIf(new DeclaresTypes())
+    }
+
+    tasks.named('check') {
+        dependsOn tasks.named('javadoc')
+    }
+
+    tasks.named('test', Test) {
+        useJUnitPlatform()
+    }
+}
