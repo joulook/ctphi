@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import io.github.joulook.ctphi.gradle.InstalledCommandCheck
+
 // The command-line application. `installDist` installs it under build/install/ctphi of the root project.
 
 apply plugin: 'application'
@@ -44,4 +46,21 @@ def projectList = rootProject.allprojects.findAll { it != rootProject }
 tasks.named('test', Test) {
     systemProperty 'ctphi.expectedVersion', projectVersion
     systemProperty 'ctphi.projects', projectList
+}
+
+// Checks the installed command: its lib directory and a run of `ctphi --version` on the module path.
+def installedCommandCheck = tasks.register('installedCommandCheck', InstalledCommandCheck) {
+    group = 'verification'
+    description = 'Checks the installed jars and runs the installed ctphi --version.'
+    dependsOn tasks.named('installDist')
+    installation = rootProject.layout.buildDirectory.dir('install/ctphi')
+    javaHome = javaToolchains.launcherFor(java.toolchain).map { it.metadata.installationPath.asFile.absolutePath }
+    rootProject.subprojects.each { module ->
+        expectedJars.add(module.tasks.named('jar', Jar).flatMap { it.archiveFileName })
+    }
+    expectedVersion = projectVersion
+}
+
+tasks.named('check') {
+    dependsOn installedCommandCheck
 }

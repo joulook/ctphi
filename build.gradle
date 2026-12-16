@@ -16,6 +16,7 @@
 
 import io.github.joulook.ctphi.gradle.DeclaresTypes
 import io.github.joulook.ctphi.gradle.KronosDirectoryCheck
+import io.github.joulook.ctphi.gradle.PackageInfoCheck
 import io.github.joulook.ctphi.gradle.ProjectOnlyClasspathCheck
 import io.github.joulook.ctphi.gradle.PythonTestTask
 
@@ -122,6 +123,15 @@ subprojects {
         onlyIf(new DeclaresTypes())
     }
 
+    def packageInfoCheck = tasks.register('packageInfoCheck', PackageInfoCheck) {
+        group = 'verification'
+        description = 'Checks that every compiled package of the main code has a package-info.java.'
+        classesDirectory = sourceSets.main.java.classesDirectory
+        sourceRoots.from(sourceSets.main.java.sourceDirectories)
+        projectName = project.name
+        markerFile = layout.buildDirectory.file('checks/packageInfoCheck.txt')
+    }
+
     def projectOnlyClasspathCheck = tasks.register('projectOnlyClasspathCheck', ProjectOnlyClasspathCheck) {
         group = 'verification'
         description = 'Checks that the runtime class path holds ctphi modules only.'
@@ -133,7 +143,7 @@ subprojects {
     }
 
     tasks.named('check') {
-        dependsOn tasks.named('javadoc'), projectOnlyClasspathCheck
+        dependsOn tasks.named('javadoc'), packageInfoCheck, projectOnlyClasspathCheck
     }
 
     tasks.named('test', Test) {
