@@ -33,6 +33,5 @@ module io.github.joulook.ctphi.cli {
     requires io.github.joulook.ctphi.evidence;
     requires io.github.joulook.ctphi.replay;
 
-    // The package io.github.joulook.ctphi.cli.api is exported once it contains types;
-    // internal packages are never exported.
+    exports io.github.joulook.ctphi.cli.api;
 }
