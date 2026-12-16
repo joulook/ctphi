@@ -16,6 +16,7 @@
 
 import io.github.joulook.ctphi.gradle.DeclaresTypes
 import io.github.joulook.ctphi.gradle.KronosDirectoryCheck
+import io.github.joulook.ctphi.gradle.ProjectOnlyClasspathCheck
 import io.github.joulook.ctphi.gradle.PythonTestTask
 
 // Build logic shared by every ctphi module. Only Gradle's core plugins are used, so the build needs
@@ -25,7 +26,7 @@ def junitJupiterVersion = '5.13.4'
 def junitPlatformVersion = '1.13.4'
 
 // Which ctphi modules each module may depend on. The module descriptors (module-info.java) declare the
-// same dependencies.
+// same dependencies; the architecture test checks the descriptors against its own copy of this table.
 def moduleDependencies = [
     'ctphi-core'    : [],
     'ctphi-syntax'  : ['ctphi-core'],
@@ -121,8 +122,18 @@ subprojects {
         onlyIf(new DeclaresTypes())
     }
 
+    def projectOnlyClasspathCheck = tasks.register('projectOnlyClasspathCheck', ProjectOnlyClasspathCheck) {
+        group = 'verification'
+        description = 'Checks that the runtime class path holds ctphi modules only.'
+        def runtime = configurations.runtimeClasspath
+        classpathFiles.from(runtime)
+        artifacts = runtime.incoming.artifacts.resolvedArtifacts
+        allowedProjects = rootProject.subprojects.collect { it.path }
+        projectName = project.name
+    }
+
     tasks.named('check') {
-        dependsOn tasks.named('javadoc')
+        dependsOn tasks.named('javadoc'), projectOnlyClasspathCheck
     }
 
     tasks.named('test', Test) {

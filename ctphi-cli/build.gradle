@@ -37,6 +37,11 @@ tasks.named('processResources', ProcessResources) {
     }
 }
 
+// Every project of the build, by path and directory, one per line, for the module structure test.
+def projectList = rootProject.allprojects.findAll { it != rootProject }
+        .collect { "${it.path}\t${it.projectDir.absolutePath}" }.sort().join('\n')
+
 tasks.named('test', Test) {
     systemProperty 'ctphi.expectedVersion', projectVersion
+    systemProperty 'ctphi.projects', projectList
 }
