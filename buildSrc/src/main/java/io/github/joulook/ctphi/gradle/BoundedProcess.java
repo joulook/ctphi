@@ -133,26 +133,31 @@ final class BoundedProcess {
 
     /**
      * Returns the last {@link #TAIL_BYTES} bytes of {@code file} as text, with bytes that are not
-     * UTF-8 replaced. If bytes are left out, the partial line at the start of the tail is dropped
-     * as well, and the text starts with a line that says so and names the file.
+     * UTF-8 replaced. If bytes are left out and the tail starts in the middle of a line, that partial
+     * line is dropped as well; a tail that starts at the beginning of a line keeps it. The text then
+     * starts with a line that says how many bytes are left out and names the file.
      */
     private static String tail(File file) throws IOException {
         try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
             long length = in.length();
-            int count = (int) Math.min(length, TAIL_BYTES);
-            byte[] bytes = new byte[count];
-            in.seek(length - count);
-            in.readFully(bytes);
-            if (length == count) {
+            if (length <= TAIL_BYTES) {
+                byte[] bytes = new byte[(int) length];
+                in.readFully(bytes);
                 return new String(bytes, StandardCharsets.UTF_8);
             }
-            int start = 0;
-            while (start < count && bytes[start] != '\n') {
-                start++;
+            // One byte more than the tail: the byte before the tail tells whether a line starts there.
+            byte[] bytes = new byte[TAIL_BYTES + 1];
+            in.seek(length - bytes.length);
+            in.readFully(bytes);
+            int start = 1;
+            if (bytes[0] != '\n') {
+                while (start < bytes.length && bytes[start] != '\n') {
+                    start++;
+                }
+                start = Math.min(start + 1, bytes.length);
             }
-            start = Math.min(start + 1, count);
-            return "[" + (length - count + start) + " earlier bytes are left out; see " + file + "]\n"
-                    + new String(bytes, start, count - start, StandardCharsets.UTF_8);
+            return "[" + (length - bytes.length + start) + " earlier bytes are left out; see " + file + "]\n"
+                    + new String(bytes, start, bytes.length - start, StandardCharsets.UTF_8);
         }
     }
 
