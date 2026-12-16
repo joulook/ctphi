@@ -15,6 +15,7 @@
  */
 
 import io.github.joulook.ctphi.gradle.InstalledCommandCheck
+import io.github.joulook.ctphi.gradle.PythonTestTask
 
 // The command-line application. `installDist` installs it under build/install/ctphi of the root project.
 
@@ -63,4 +64,11 @@ def installedCommandCheck = tasks.register('installedCommandCheck', InstalledCom
 
 tasks.named('check') {
     dependsOn installedCommandCheck
+}
+
+// The differential tests in oracles/ run the test-only adapter among this project's test classes.
+rootProject.tasks.named('diffTest', PythonTestTask) {
+    dependsOn tasks.named('testClasses')
+    adapterClasspath.from(sourceSets.test.runtimeClasspath)
+    javaExecutable = javaToolchains.launcherFor(java.toolchain).map { it.executablePath.asFile.absolutePath }
 }

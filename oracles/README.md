@@ -1,9 +1,9 @@
 # Reference oracles
 
-This directory is for independent reference implementations, written in Python 3.13 with the
-standard library only, that will cross-check ctphi. They will share no code with the Java
-implementation. No oracle exists yet: today the directory holds only a smoke test of the Python
-environment.
+This directory holds independent reference implementations, written in Python 3.13 with the
+standard library only, that cross-check ctphi. They share no code with the Java implementation: they
+are written from the definitions, favour plainness over speed, and are run on small inputs generated
+from fixed seeds.
 
 Run the tests from the repository root with
 
@@ -18,6 +18,10 @@ or directly, from this directory:
 python3 -I -B -m unittest discover --start-directory tests --top-level-directory .
 ```
 
+Run directly, the differential tests are skipped: they need the test-only Java adapter, whose `java`
+command and class path `diffTest` passes in the variables `CTPHI_TESTKIT_JAVA` and
+`CTPHI_TESTKIT_CLASSPATH`.
+
 A relative `-Pctphi.python` path is resolved against the repository root. `diffTest` stops with an
 error message if the interpreter cannot be found, is not Python 3.13 or later, runs no test (none
 found, or all skipped), or exceeds the time limit (`-Pctphi.pythonTimeout=<seconds>`, default 600);
@@ -25,5 +29,11 @@ see [docs/BUILDING.md](../docs/BUILDING.md). The Java tests (`./gradlew test`) d
 
 Layout:
 
+- `diff/`: the reference implementations, the random inputs and the driver of the adapter.
+  `divergence.py` computes reachability, strongly connected components and divergent states from
+  their definitions; `random_graphs.py` draws discrete timed graphs from fixed seeds;
+  `testkit.py` runs the adapter.
 - `tests/`: the `unittest` test modules. `test_environment.py` checks that the interpreter is recent
-  enough and that its `json` module reads large integers exactly.
+  enough and that its `json` module reads large integers exactly. `test_divergence_differential.py`
+  checks the reference on graphs worked out by hand, then compares it with the adapter's canonical
+  JSON on 1000 random graphs.

@@ -22,11 +22,14 @@ only. The build uses only Gradle's core plugins.
 ```
 
 - `test` and `check` do not need Python.
-- `diffTest` runs only a smoke test of the Python environment; no reference oracle exists yet. It
-  uses `python3` from `PATH`, or the interpreter given with `-Pctphi.python` (a relative path is
-  resolved against the repository root). It fails with a message if the interpreter is missing or
-  is not Python 3.13 or later, if no test ran (none found, or all skipped), or if the interpreter
-  check or the test run takes longer than the time limit. The limit applies to each of the two
+- `diffTest` runs the Python tests in `oracles/`: a smoke test of the Python environment, and
+  differential tests that compare the library with independent Python reference implementations
+  on inputs generated from fixed seeds. The differential tests run a test-only Java adapter from
+  the test classes of `ctphi-cli`, so `diffTest` compiles them first. It uses `python3` from
+  `PATH`, or the interpreter given with `-Pctphi.python` (a relative path is resolved against the
+  repository root). It fails with a message if the interpreter is missing or is not Python 3.13
+  or later, if no test ran (none found, or all skipped), or if the interpreter check or the test
+  run takes longer than the time limit. The limit applies to each of the two
   separately; it is 600 seconds by default and can be set with `-Pctphi.pythonTimeout=<seconds>`
   (1 to 86400). When the limit is reached, the waiting is interrupted or the JVM of the build shuts
   down, the build makes a best-effort attempt to kill the interpreter and the processes it has
@@ -96,5 +99,5 @@ of each. Each `ctphi-<name>` directory is a Java module named `io.github.joulook
 | `ctphi-evidence` | certificates and explanations |
 | `ctphi-replay` | the independent certificate checker; it declares no dependency on the back ends |
 | `ctphi-cli` | the `ctphi` command |
-| `oracles` | the place of the Python reference oracles; today only an environment smoke test |
+| `oracles` | the Python reference implementations and the differential tests |
 | `buildSrc` | the build's own task types |
