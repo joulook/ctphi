@@ -101,10 +101,18 @@ subprojects {
         testRuntimeOnly "org.junit.platform:junit-platform-launcher:${junitPlatformVersion}"
     }
 
+    // javac runs as a separate process. In-process compilation through the compiler API reports a
+    // byte that is not valid UTF-8 as an error but still succeeds; the javac command fails. The
+    // path lint is off because Gradle passes the javac command a module's resource directory even
+    // when the module has no resources, and the lint warns about the missing directory.
+    def javacExecutable = javaToolchains.compilerFor(java.toolchain).map { it.executablePath.asFile.absolutePath }
     tasks.withType(JavaCompile).configureEach {
         options.release = 17
         options.encoding = 'UTF-8'
-        options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+        options.compilerArgs.addAll(['-Xlint:all,-path', '-Werror'])
+        options.fork = true
+        // ForkOptions.executable is a String in this Gradle version, so the toolchain is resolved here.
+        options.forkOptions.executable = javacExecutable.get()
     }
 
     // Every documentation comment of the main code, down to package-private members, is checked

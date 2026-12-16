@@ -19,8 +19,8 @@
  * graphs.
  */
 module io.github.joulook.ctphi.graph {
-    requires io.github.joulook.ctphi.core;
+    // The graph API takes and returns types of the core API.
+    requires transitive io.github.joulook.ctphi.core;
 
-    // The package io.github.joulook.ctphi.graph.api is exported once it contains types;
-    // internal packages are never exported.
+    exports io.github.joulook.ctphi.graph.api;
 }

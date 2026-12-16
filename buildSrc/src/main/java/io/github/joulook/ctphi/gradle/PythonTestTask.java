@@ -17,6 +17,7 @@
 package io.github.joulook.ctphi.gradle;
 
 import java.io.File;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,8 +25,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
+import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.provider.Property;
+import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Optional;
@@ -38,6 +41,10 @@ import org.gradle.api.tasks.TaskAction;
  * limit, which applies to each of them separately. The output of the test run is kept in the
  * task's temporary directory; only its end is read and shown. The task has no outputs, so it
  * always runs.
+ *
+ * <p>The tests may run a Java program from {@link #getAdapterClasspath()}: the task passes the
+ * {@code java} command and that class path in the environment variables
+ * {@code CTPHI_TESTKIT_JAVA} and {@code CTPHI_TESTKIT_CLASSPATH}.
  */
 public abstract class PythonTestTask extends DefaultTask {
 
@@ -89,6 +96,23 @@ public abstract class PythonTestTask extends DefaultTask {
     public abstract DirectoryProperty getTestDirectory();
 
     /**
+     * Returns the class path of the Java programs that the tests may run.
+     *
+     * @return the class path; may be empty
+     */
+    @Classpath
+    public abstract ConfigurableFileCollection getAdapterClasspath();
+
+    /**
+     * Returns the {@code java} command that runs the programs on {@link #getAdapterClasspath()}.
+     *
+     * @return the path of the {@code java} command, if set
+     */
+    @Input
+    @Optional
+    public abstract Property<String> getJavaExecutable();
+
+    /**
      * Returns the time limit in seconds, as given, for the probe and for the test run, each. It
      * must be a whole number from 1 to 86400.
      *
@@ -119,10 +143,16 @@ public abstract class PythonTestTask extends DefaultTask {
             throw new GradleException(NEEDS + "'" + python + "' is Python " + major + "." + minor + ".");
         }
 
+        Map<String, String> environment = new HashMap<>();
+        if (getJavaExecutable().isPresent()) {
+            environment.put("CTPHI_TESTKIT_JAVA", getJavaExecutable().get());
+            environment.put("CTPHI_TESTKIT_CLASSPATH", getAdapterClasspath().getAsPath());
+        }
         BoundedProcess.Result result = BoundedProcess.run(
                 List.of(python.getPath(), "-I", "-B", "-m", "unittest", "discover",
                         "--start-directory", "tests", "--top-level-directory", ".", "--verbose"),
-                getTestDirectory().get().getAsFile(), Map.of(), Set.of(),
+                getTestDirectory().get().getAsFile(), environment,
+                Set.of("CTPHI_TESTKIT_JAVA", "CTPHI_TESTKIT_CLASSPATH"),
                 BoundedProcess.freshFile(temporary.toPath().resolve("tests.txt")), null,
                 timeout, "The Python tests");
         getLogger().lifecycle(result.output());

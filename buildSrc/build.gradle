@@ -24,8 +24,15 @@ dependencies {
     implementation gradleApi()
 }
 
+// As in the main build, javac runs as a separate process, so that a source that is not valid UTF-8
+// fails (the compiler API in process reports it as an error but succeeds), and the path lint is
+// off because Gradle passes the javac command a resource directory that may not exist.
 tasks.withType(JavaCompile).configureEach {
     options.release = 17
     options.encoding = 'UTF-8'
-    options.compilerArgs.addAll(['-Xlint:all', '-Werror'])
+    options.compilerArgs.addAll(['-Xlint:all,-path', '-Werror'])
+    options.fork = true
+    options.forkOptions.executable = javaToolchains.compilerFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }.get().executablePath.asFile.absolutePath
 }

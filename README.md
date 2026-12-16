@@ -3,9 +3,10 @@
 ctphi is a model checker for colored timed properties of discrete timed graphs and of networks of
 timed automata. It is written in Java 17 and has no runtime dependencies.
 
-> **Status: early development.** This version provides the project structure and the command-line
-> frame only. The commands `check`, `compose` and `replay` are recognised but not implemented yet;
-> they exit with code 6 and the message "not implemented in this build".
+> **Status: early development.** This version provides the project structure, the command-line
+> frame, and the first library parts: exact integers with infinities, discrete timed graphs, and
+> their divergence. The commands `check`, `compose` and `replay` are recognised but not implemented
+> yet; they exit with code 6 and the message "not implemented in this build".
 
 ## Example
 

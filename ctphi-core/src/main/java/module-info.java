@@ -20,6 +20,5 @@
  * {@code java.base} only.
  */
 module io.github.joulook.ctphi.core {
-    // The package io.github.joulook.ctphi.core.api is exported once it contains types;
-    // internal packages are never exported.
+    exports io.github.joulook.ctphi.core.api;
 }
