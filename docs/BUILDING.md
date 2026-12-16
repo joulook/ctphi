@@ -38,7 +38,8 @@ only. The build uses only Gradle's core plugins.
 
 ## What `check` verifies
 
-Besides compiling with `--release 17`, all lint warnings as errors, and running the tests:
+Besides compiling with `--release 17`, all lint warnings as errors (except those about missing
+class path entries) and sources read as UTF-8, and running the tests:
 
 - every documentation comment of the main code, down to package-private members, through the
   compiler's doclint, and the Javadoc of every module that declares types;
@@ -51,6 +52,12 @@ Besides compiling with `--release 17`, all lint warnings as errors, and running 
 - the runtime class path of every module holds only modules of this build;
 - the installed command: its `lib` directory holds exactly the ctphi module jars, and
   `ctphi --version` runs on the module path and prints the version.
+
+All Java code, including the build's own code in `buildSrc`, is compiled by the toolchain's `javac`
+command in a separate process: compiled in process, a source that is not valid UTF-8 is reported
+but still compiles, with the bad bytes replaced; the `javac` command fails. When `javac` stops on a
+syntax error, Gradle reports "exit code 4" and may leave a `javac.<time>.args` file next to the
+module's build script; it is ignored by git and can be deleted.
 
 The jars and the distribution archives are reproducible: they do not depend on file times, file
 system order or the umask. The installed tree under `build/install` is not covered by this; its

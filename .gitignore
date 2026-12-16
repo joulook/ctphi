@@ -20,3 +20,6 @@ __pycache__/
 
 # Operating systems
 .DS_Store
+
+# Argument files the javac command leaves next to a build script after some failures
+javac.*.args
