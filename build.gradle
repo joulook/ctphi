@@ -15,6 +15,8 @@
  */
 
 import io.github.joulook.ctphi.gradle.DeclaresTypes
+import io.github.joulook.ctphi.gradle.KronosDirectoryCheck
+import io.github.joulook.ctphi.gradle.PythonTestTask
 
 // Build logic shared by every ctphi module. Only Gradle's core plugins are used, so the build needs
 // nothing beyond the Gradle distribution and the JUnit artifacts.
@@ -41,6 +43,27 @@ def moduleDependencies = [
                        'ctphi-obs', 'ctphi-lbl', 'ctphi-span', 'ctphi-causal', 'ctphi-combine',
                        'ctphi-evidence', 'ctphi-replay'],
 ]
+
+// Values read from the command line (-P...) while the build is configured.
+def kronosDirectory = providers.gradleProperty('ctphi.kronosDir')
+def kronosGiven = kronosDirectory.present && !kronosDirectory.get().trim().isEmpty()
+
+tasks.register('diffTest', PythonTestTask) {
+    group = 'verification'
+    description = 'Runs the Python tests in oracles/ (-Pctphi.python=<interpreter>, default python3).'
+    interpreter = providers.gradleProperty('ctphi.python').orElse('python3')
+    baseDirectory = layout.projectDirectory
+    searchPath = providers.environmentVariable('PATH')
+    testDirectory = layout.projectDirectory.dir('oracles')
+    timeoutSeconds = providers.gradleProperty('ctphi.pythonTimeout').orElse('600')
+}
+
+tasks.register('kronosTest', KronosDirectoryCheck) {
+    group = 'verification'
+    description = 'Runs the tests on Kronos models from -Pctphi.kronosDir=<directory>; skipped when it is not set.'
+    directory = kronosDirectory
+    baseDirectory = layout.projectDirectory
+}
 
 // Archives (jars, distributions) depend neither on file times, nor on file system order, nor on the
 // umask, so a build gives the same bytes every time.
@@ -103,6 +126,24 @@ subprojects {
     }
 
     tasks.named('test', Test) {
-        useJUnitPlatform()
+        useJUnitPlatform {
+            excludeTags 'kronos'
+        }
+    }
+
+    tasks.register('kronosTest', Test) {
+        group = 'verification'
+        description = 'Runs the tests tagged "kronos" on the models in -Pctphi.kronosDir=<directory>.'
+        dependsOn rootProject.tasks.named('kronosTest')
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        useJUnitPlatform {
+            includeTags 'kronos'
+        }
+        enabled = kronosGiven
+        if (kronosGiven) {
+            systemProperty 'ctphi.kronosDir',
+                    rootProject.projectDir.toPath().resolve(kronosDirectory.get()).toAbsolutePath().toString()
+        }
     }
 }
