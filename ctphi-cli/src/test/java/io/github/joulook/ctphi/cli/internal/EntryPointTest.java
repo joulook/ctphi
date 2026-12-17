@@ -17,9 +17,12 @@
 package io.github.joulook.ctphi.cli.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.joulook.ctphi.cli.api.ExitCode;
+import io.github.joulook.ctphi.cli.internal.output.RunControl;
+import io.github.joulook.ctphi.core.api.Budget;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -78,13 +81,24 @@ class EntryPointTest {
         assertEquals(6, Main.run(new String[] {"--help"}, out, err));
     }
 
+    /** After a signal the JVM is already shutting down, and the entry point does not exit it. */
+    @Test
+    void entryPointExitsTheJvmUnlessShutdownIsInProgress() {
+        assertTrue(Main.exitsTheJvm(null));
+        RunControl control = new RunControl(Budget.unlimited());
+        assertTrue(Main.exitsTheJvm(control));
+        control.signal();
+        assertFalse(Main.exitsTheJvm(control));
+    }
+
     @Test
     void runReturnsTheStatusOfTheCommand() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         assertEquals(0, Main.run(new String[] {"--version"}, utf8(out), utf8(err)));
         assertEquals(5, Main.run(new String[0], utf8(out), utf8(err)));
-        assertEquals(6, Main.run(new String[] {"replay"}, utf8(out), utf8(err)));
+        assertEquals(5, Main.run(new String[] {"replay"}, utf8(out), utf8(err)));
+        assertEquals(6, Main.run(new String[] {"replay", "m.ctm", "p.ctp", "c.ctc"}, utf8(out), utf8(err)));
     }
 
     @Test

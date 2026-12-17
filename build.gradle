@@ -158,6 +158,8 @@ subprojects {
         useJUnitPlatform {
             excludeTags 'kronos'
         }
+        // Temporary files of tests, such as JUnit's temporary directories, stay in the build directory.
+        systemProperty 'java.io.tmpdir', temporaryDir.absolutePath
     }
 
     tasks.register('kronosTest', Test) {

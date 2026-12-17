@@ -17,12 +17,20 @@
 package io.github.joulook.ctphi.cli.internal;
 
 import io.github.joulook.ctphi.cli.api.ExitCode;
+import io.github.joulook.ctphi.cli.internal.output.RunControl;
+import io.github.joulook.ctphi.core.api.Budget;
 import java.io.PrintStream;
 import java.util.List;
 
 /**
  * The process entry point of the {@code ctphi} command. It is the only place in ctphi that exits
- * the JVM.
+ * the JVM, and it does so only while no shutdown is in progress.
+ *
+ * <p>The arguments are parsed first; help, version and usage errors end the run there. A command
+ * then runs inside a {@code try} block whose {@code finally} block marks the run's output as fixed,
+ * so that a handler of an external interrupt can wait for it. After that block the JVM is exited
+ * with the run's code, unless an interrupt was signalled to the run, in which case the JVM is
+ * already shutting down and the method returns. This build installs no such handler yet.
  */
 public final class Main {
 
@@ -33,17 +41,36 @@ public final class Main {
      */
     static final int INTERNAL_ERROR_STATUS = 6;
 
+    /** The flags of the running command, or null before a command starts. */
+    private RunControl control;
+
     private Main() {
     }
 
     /**
-     * Runs ctphi on the given arguments and exits the JVM with the resulting exit status.
+     * Runs ctphi on the given arguments and exits the JVM with the resulting exit status, unless a
+     * shutdown is in progress.
      *
      * @param args the command-line arguments
      * @see #run(String[], PrintStream, PrintStream)
      */
     public static void main(String[] args) {
-        System.exit(run(args, System.out, System.err));
+        Main main = new Main();
+        int status = main.execute(args, System.out, System.err);
+        if (exitsTheJvm(main.control)) {
+            System.exit(status);
+        }
+    }
+
+    /**
+     * Returns whether the entry point exits the JVM itself after a run: always, unless an interrupt
+     * was signalled to the run, in which case the JVM is already shutting down.
+     *
+     * @param control the flags of the run, or null if no command started
+     * @return whether to call {@link System#exit}
+     */
+    static boolean exitsTheJvm(RunControl control) {
+        return control == null || !control.shutdownInProgress();
     }
 
     /**
@@ -52,8 +79,8 @@ public final class Main {
      * <p>Anything thrown while the command runs, including an {@link Error} such as
      * {@link OutOfMemoryError} or {@link NoClassDefFoundError}, is reported as an internal error:
      * one line on {@code err}, no stack trace, and the status {@link #INTERNAL_ERROR_STATUS}. The
-     * protected region starts with the first action of this method; nothing is created or linked
-     * before it.
+     * protected region covers the whole run; only the entry point's own small state object is
+     * created before it.
      *
      * @param args the command-line arguments
      * @param out the standard output stream
@@ -61,8 +88,22 @@ public final class Main {
      * @return the exit status of the run, one of the codes of {@link ExitCode}
      */
     static int run(String[] args, PrintStream out, PrintStream err) {
+        return new Main().execute(args, out, err);
+    }
+
+    private int execute(String[] args, PrintStream out, PrintStream err) {
         try {
-            return Cli.run(List.of(args), out, err).code();
+            Cli.Invocation invocation = Cli.parse(List.of(args), out, err);
+            CommandLine line = invocation.line();
+            if (line == null) {
+                return invocation.code().code();
+            }
+            control = new RunControl(Budget.of(line.maxStates(), line.maxMemory(), line.timeoutNanos()));
+            try {
+                return Cli.start(line, err).code();
+            } finally {
+                control.complete();
+            }
         } catch (Throwable failure) {
             reportInternalError(failure, err);
             return INTERNAL_ERROR_STATUS;
