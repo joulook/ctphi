@@ -1,0 +1,37 @@
+{
+  "schema": "ctphi-report-1",
+  "tool": {
+    "name": "ctphi",
+    "version": "0.0.0-synthetic"
+  },
+  "command": "check",
+  "inputs": [
+    {
+      "path": "models/d.ctm",
+      "kind": "ctm",
+      "sha256": null
+    },
+    {
+      "path": "props/p.ctp",
+      "kind": "ctp",
+      "sha256": null
+    }
+  ],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "E-IO-READ",
+      "file": "models/d.ctm",
+      "line": null,
+      "column": null,
+      "message": "cannot read the file: permission denied"
+    }
+  ],
+  "inputsAccepted": false,
+  "model": null,
+  "stop": null,
+  "checks": [],
+  "interrupted": false,
+  "exit": 4,
+  "end": "ctphi-report-1"
+}

@@ -47,6 +47,10 @@ def projectList = rootProject.allprojects.findAll { it != rootProject }
 tasks.named('test', Test) {
     systemProperty 'ctphi.expectedVersion', projectVersion
     systemProperty 'ctphi.projects', projectList
+    // Tests read files of the repository outside this project, such as the report fixtures.
+    systemProperty 'ctphi.repository', rootProject.projectDir.absolutePath
+    inputs.files(rootProject.fileTree('fixtures'), rootProject.fileTree('docs'))
+            .withPropertyName('repositoryFiles').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Checks the installed command: its lib directory and a run of `ctphi --version` on the module path.

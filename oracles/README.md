@@ -33,7 +33,13 @@ Layout:
   `divergence.py` computes reachability, strongly connected components and divergent states from
   their definitions; `random_graphs.py` draws discrete timed graphs from fixed seeds;
   `testkit.py` runs the adapter.
+- `schema/`: the checker of the report schema, written from
+  [docs/schema/ctphi-report-1.md](../docs/schema/ctphi-report-1.md), whose identifier table it
+  reads. It checks both forms of a report and that they carry the same content.
 - `tests/`: the `unittest` test modules. `test_environment.py` checks that the interpreter is recent
   enough and that its `json` module reads large integers exactly. `test_divergence_differential.py`
   checks the reference on graphs worked out by hand, then compares it with the adapter's canonical
-  JSON on 1000 random graphs.
+  JSON on 1000 random graphs. `test_report_schema.py` checks the golden reports in
+  `fixtures/reports/` with the schema checker, checks that changed copies of them are rejected, and
+  checks 1000 reports that the adapter builds from random valid report models and writes in both
+  forms.

@@ -1,0 +1,18 @@
+CTPHI-REPORT ctphi-report-1 replay
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69
+input:      "props/p.ctp" ctp 99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9
+input:      "certs/c1.1.ctc" ctc 7788c1f80817d66503a4acf2e279043f3e9d5d9b9ad4d861ac43d763f8eba5e2
+input:      "certs/HOLDS-FAILS.ctc" ctc 02df333ca5157d8388c6e5ca660fa7ddde3fdb04f14d49c73e6ea18b1256a637
+input:      "certs/c2.1.ctc" ctc 0a084dfe5a0a68c2489679390a8eb565ab310e1cdbadd3a3c2177168e0af8f4e
+inputs:     accepted
+stop:       LIMIT (states)
+model:      dtg "D_ex", states 14, edges 20
+CTPHI-REPLAY "certs/c1.1.ctc" 7788c1f80817d66503a4acf2e279043f3e9d5d9b9ad4d861ac43d763f8eba5e2 check "c1" job "c1.1"
+  outcome:    CONFIRMED
+CTPHI-REPLAY "certs/HOLDS-FAILS.ctc" 02df333ca5157d8388c6e5ca660fa7ddde3fdb04f14d49c73e6ea18b1256a637 check "c1" job "c1.2"
+  status:     LIMIT (states), not started
+CTPHI-REPLAY "certs/c2.1.ctc" 0a084dfe5a0a68c2489679390a8eb565ab310e1cdbadd3a3c2177168e0af8f4e check "c2" job "c2.1"
+  status:     LIMIT (states), not started
+status: interrupted=no exit=3
+END ctphi-report-1

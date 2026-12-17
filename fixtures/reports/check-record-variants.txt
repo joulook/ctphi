@@ -1,0 +1,69 @@
+CTPHI-REPORT ctphi-report-1 check
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69
+input:      "props/p.ctp" ctp 99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9
+inputs:     accepted
+stop:       none
+model:      dtg "D_ex", states 14, edges 20
+CTPHI-CHECK "holds" on "D_ex"
+  semantics:  integer
+  property:   "sd(a,b,4,8)"; reading: system-level Boolean combination
+  compiled:   job "holds.1" "clauseR on the observer"
+  compiled:   pair "a" "b", lag bound 7, budget none
+  verdict:    HOLDS
+  basis:      sd-observer-exact
+  caveats:    none
+  evidence:   not applicable
+  explanation: clause "holds.1" true, decides, uncertified
+  stats:      states=14
+CTPHI-CHECK "fails" on "D_ex"
+  semantics:  integer
+  property:   "sd(a,b,0,3)"; reading: system-level Boolean combination
+  compiled:   job "fails.1" "clauseR on the observer"
+  compiled:   pair "a" "b", lag bound 123456789012345678901234567890, budget none
+  verdict:    FAILS
+  basis:      sd-observer-exact
+  caveats:    none
+  evidence:   certified
+  explanation: clause "fails.1" false, decides, certificate "fails.1.ctc", confirmed by the independent checker, evidence observer-counterexample-certificate (pending), compressed-certificate-checking (pending)
+  stats:      grammarRules=31, states=14
+CTPHI-CHECK "fails-uncertified" on "D_ex"
+  semantics:  integer
+  property:   "!clauseI(a,b; true)"; reading: system-level Boolean combination
+  compiled:   job "fails-uncertified.1" "clauseI on the observer"
+  verdict:    FAILS
+  basis:      simple-clause-observer-exact
+  caveats:    none
+  evidence:   not certified
+  explanation: clause "fails-uncertified.1" true, decides, uncertified
+  stats:      none
+CTPHI-CHECK "unknown" on "D_ex"
+  semantics:  integer
+  property:   "clauseR(a,b; trigger true; skip false; left true; within [0,5]; target true)"; reading: system-level Boolean combination
+  compiled:   job "unknown.1" "clauseR by budgeted labelling"
+  compiled:   pair "a" "b", lag bound 9, budget 2, budget sufficient: no
+  verdict:    UNKNOWN
+  basis:      budgeted-labelling-three-valued (pending)
+  caveats:    none
+  unknown-reason: budget pairs ("a" "b") clauses "unknown.1"
+  evidence:   not applicable
+  explanation: clause "unknown.1" ?, decides, uncertified
+  stats:      none
+CTPHI-CHECK "memory" on "D_ex"
+  semantics:  integer
+  status:     LIMIT (memory), started, no verdict
+  caveats:    none
+  stats:      states=40
+CTPHI-CHECK "no-dense" on "D_ex"
+  semantics:  tick (raw clauseS on network)
+  property:   "clauseS(a,b; trigger true; skip false; within [0,2])"; reading: system-level Boolean combination
+  compiled:   job "no-dense.1" "clauseS in tick semantics"
+  verdict:    HOLDS
+  dense:      no dense verdict: "HOLDS in tick semantics"
+  basis:      network-tick-semantics
+  caveats:    none
+  evidence:   not applicable
+  explanation: clause "no-dense.1" true, decides, uncertified
+  stats:      none
+status: interrupted=no exit=3
+END ctphi-report-1

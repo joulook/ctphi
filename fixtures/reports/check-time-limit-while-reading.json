@@ -1,0 +1,31 @@
+{
+  "schema": "ctphi-report-1",
+  "tool": {
+    "name": "ctphi",
+    "version": "0.0.0-synthetic"
+  },
+  "command": "check",
+  "inputs": [
+    {
+      "path": "models/d.ctm",
+      "kind": "ctm",
+      "sha256": null
+    },
+    {
+      "path": "props/p.ctp",
+      "kind": "ctp",
+      "sha256": "99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9"
+    }
+  ],
+  "diagnostics": [],
+  "inputsAccepted": false,
+  "model": null,
+  "stop": {
+    "status": "LIMIT",
+    "limit": "time"
+  },
+  "checks": [],
+  "interrupted": false,
+  "exit": 3,
+  "end": "ctphi-report-1"
+}

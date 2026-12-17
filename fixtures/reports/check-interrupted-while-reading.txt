@@ -1,0 +1,9 @@
+CTPHI-REPORT ctphi-report-1 check
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm none
+input:      "props/p.ctp" ctp 99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9
+inputs:     not accepted
+stop:       INTERRUPTED
+model:      none (not built)
+status: interrupted=yes exit=none
+END ctphi-report-1

@@ -17,6 +17,7 @@
 
 package io.github.joulook.ctphi.testkit;
 
+import io.github.joulook.ctphi.cli.internal.report.RandomReports;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.Dtg;
 import io.github.joulook.ctphi.core.api.DtgBuilder;
@@ -58,6 +59,10 @@ import java.util.List;
  * propositions; those of {@code divIn} with the {@code within} states; and the states reachable
  * from state 0. State 0 is the initial state.
  *
+ * <p>{@code reports}: reads one line {@code SEED COUNT} and writes {@code COUNT} random reports, built
+ * from that seed through the constructors of the report model and written by both report writers,
+ * one line each, as {@link RandomReports#jsonLines} describes.
+ *
  * <p>A number is written in ASCII decimal digits without a sign or leading zeros. Input that is not
  * of this form, such as a malformed number, a second {@code label} line for one state or a line
  * outside a block, is refused with one line on standard error and exit status 1; a wrong command
@@ -93,12 +98,15 @@ public final class Testkit {
      * @return the exit status: 0, 1 for refused input, 2 for a wrong command line
      */
     static int run(String[] args, InputStream input, PrintStream output, PrintStream errors) {
-        if (args.length != 1 || !args[0].equals("graphs")) {
-            errors.println("usage: Testkit graphs < input");
+        if (args.length != 1 || !args[0].equals("graphs") && !args[0].equals("reports")) {
+            errors.println("usage: Testkit graphs|reports < input");
             return 2;
         }
         BufferedReader in = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         PrintStream out = new PrintStream(output, false, StandardCharsets.UTF_8);
+        if (args[0].equals("reports")) {
+            return reports(in, out, errors);
+        }
         int lineNumber = 0;
         try {
             List<String[]> block = new ArrayList<>();
@@ -129,6 +137,25 @@ public final class Testkit {
         } catch (IOException | IllegalArgumentException | LimitExceeded e) {
             out.flush();
             errors.println("testkit: line " + lineNumber + ": " + e.getMessage());
+            return 1;
+        }
+    }
+
+    /** Runs the {@code reports} command. */
+    private static int reports(BufferedReader in, PrintStream out, PrintStream errors) {
+        try {
+            String line = in.readLine();
+            String[] words = line == null ? new String[0] : line.trim().split("\\s+");
+            if (words.length != 2 || in.readLine() != null) {
+                throw new IllegalArgumentException("expected one line 'SEED COUNT'");
+            }
+            out.print(RandomReports.jsonLines(parse(words[0], Integer.MAX_VALUE, "a seed"),
+                    parse(words[1], 100_000, "a count")));
+            out.flush();
+            return 0;
+        } catch (IOException | IllegalArgumentException e) {
+            out.flush();
+            errors.println("testkit: " + e.getMessage());
             return 1;
         }
     }

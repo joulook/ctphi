@@ -1,0 +1,31 @@
+CTPHI-REPORT ctphi-report-1 check
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69
+input:      "props/p.ctp" ctp 99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9
+inputs:     accepted
+stop:       none
+model:      dtg "D_ex", states 14, edges 20
+CTPHI-CHECK "c1" on "D_ex"
+  semantics:  integer
+  property:   "!clauseI(a,b; true)"; reading: system-level Boolean combination
+  compiled:   job "c1.1" "clauseI on the observer"
+  verdict:    FAILS
+  basis:      simple-clause-observer-exact
+  caveats:    none
+  evidence:   not certified
+  explanation: clause "c1.1" true, decides, uncertified
+  stats:      none
+CTPHI-CHECK "c2" on "D_ex"
+  semantics:  integer
+  property:   "clauseR(a,b; trigger true; skip false; left true; within [0,5]; target true)"; reading: system-level Boolean combination
+  compiled:   job "c2.1" "clauseR by budgeted labelling"
+  compiled:   pair "a" "b", lag bound 9, budget 2, budget sufficient: no
+  verdict:    UNKNOWN
+  basis:      budgeted-labelling-three-valued (pending)
+  caveats:    none
+  unknown-reason: budget pairs ("a" "b") clauses "c2.1"
+  evidence:   not applicable
+  explanation: clause "c2.1" ?, decides, uncertified
+  stats:      none
+status: interrupted=no exit=2
+END ctphi-report-1

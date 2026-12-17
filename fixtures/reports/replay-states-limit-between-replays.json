@@ -1,0 +1,80 @@
+{
+  "schema": "ctphi-report-1",
+  "tool": {
+    "name": "ctphi",
+    "version": "0.0.0-synthetic"
+  },
+  "command": "replay",
+  "inputs": [
+    {
+      "path": "models/d.ctm",
+      "kind": "ctm",
+      "sha256": "d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69"
+    },
+    {
+      "path": "props/p.ctp",
+      "kind": "ctp",
+      "sha256": "99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9"
+    },
+    {
+      "path": "certs/c1.1.ctc",
+      "kind": "ctc",
+      "sha256": "7788c1f80817d66503a4acf2e279043f3e9d5d9b9ad4d861ac43d763f8eba5e2"
+    },
+    {
+      "path": "certs/HOLDS-FAILS.ctc",
+      "kind": "ctc",
+      "sha256": "02df333ca5157d8388c6e5ca660fa7ddde3fdb04f14d49c73e6ea18b1256a637"
+    },
+    {
+      "path": "certs/c2.1.ctc",
+      "kind": "ctc",
+      "sha256": "0a084dfe5a0a68c2489679390a8eb565ab310e1cdbadd3a3c2177168e0af8f4e"
+    }
+  ],
+  "diagnostics": [],
+  "inputsAccepted": true,
+  "model": {
+    "name": "D_ex",
+    "kind": "dtg",
+    "states": 14,
+    "edges": 20,
+    "closed": null,
+    "invalidInit": false,
+    "components": []
+  },
+  "stop": {
+    "status": "LIMIT",
+    "limit": "states"
+  },
+  "certificates": [
+    {
+      "file": "certs/c1.1.ctc",
+      "sha256": "7788c1f80817d66503a4acf2e279043f3e9d5d9b9ad4d861ac43d763f8eba5e2",
+      "check": "c1",
+      "job": "c1.1",
+      "outcome": "CONFIRMED"
+    },
+    {
+      "file": "certs/HOLDS-FAILS.ctc",
+      "sha256": "02df333ca5157d8388c6e5ca660fa7ddde3fdb04f14d49c73e6ea18b1256a637",
+      "check": "c1",
+      "job": "c1.2",
+      "outcome": "LIMIT",
+      "started": false,
+      "limit": "states"
+    },
+    {
+      "file": "certs/c2.1.ctc",
+      "sha256": "0a084dfe5a0a68c2489679390a8eb565ab310e1cdbadd3a3c2177168e0af8f4e",
+      "check": "c2",
+      "job": "c2.1",
+      "outcome": "LIMIT",
+      "started": false,
+      "limit": "states"
+    }
+  ],
+  "interrupted": false,
+  "exit": 3,
+  "end": "ctphi-report-1"
+}

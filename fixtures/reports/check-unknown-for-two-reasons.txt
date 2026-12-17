@@ -1,0 +1,26 @@
+CTPHI-REPORT ctphi-report-1 check
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69
+input:      "props/p.ctp" ctp 99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9
+inputs:     accepted
+stop:       none
+model:      dtg "D_ex", states 14, edges 20
+CTPHI-CHECK "s3" on "D_ex"
+  semantics:  integer
+  property:   "strongsync(e,f;0) && clauseR(a,b; trigger true; skip false; left true; within [0,5]; target true)"; reading: system-level Boolean combination
+  compiled:   job "s3.p1" "distinct timestamps of \"e\", by fixed span"
+  compiled:   job "s3.p2" "distinct timestamps of \"f\", by fixed span"
+  compiled:   job "s3.1" "StrongSync as a clause"
+  compiled:   job "s3.2" "clauseR by budgeted labelling"
+  compiled:   pair "a" "b", lag bound 9, budget 2, budget sufficient: no
+  verdict:    UNKNOWN
+  basis:      budgeted-labelling-three-valued (pending)
+  caveat:     distinct-event-timestamps-required "e" failed "f" passed: "For StrongSync and the zero-jitter members under `reference strict`, distinct occurrences of each of their events must have distinct timestamps; the tool checks this first, once per event; where the check fails, each member that needs it has an unknown value, and the property is unknown unless the rest of it decides the answer. No other check has this condition. Parameter: the event."
+  precheck:   "s3.p1" "e" failed
+  precheck:   "s3.p2" "f" passed
+  unknown-reason: budget pairs ("a" "b") clauses "s3.2"; distinct-event-timestamps-required "e"
+  evidence:   not applicable
+  explanation: clause "s3.2" ?, uncertified
+  stats:      none
+status: interrupted=no exit=2
+END ctphi-report-1

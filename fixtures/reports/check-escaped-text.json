@@ -1,0 +1,45 @@
+{
+  "schema": "ctphi-report-1",
+  "tool": {
+    "name": "ctphi",
+    "version": "0.0.0-synthetic"
+  },
+  "command": "check",
+  "inputs": [
+    {
+      "path": "dir with space/\u00e9t\u00e9\n\u0007.ctm",
+      "kind": "ctm",
+      "sha256": "990cb8ebd0afb7150da453a213036a92f2c05e091df0d803e62d257ea7796c27"
+    },
+    {
+      "path": "p\"q\\r.ctp",
+      "kind": "ctp",
+      "sha256": null
+    }
+  ],
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "code": "W-TG-COUNT",
+      "file": "dir with space/\u00e9t\u00e9\n\u0007.ctm",
+      "line": 3,
+      "column": 1,
+      "message": "line\u2028separator, tab\t, quote \", bell \u0007, emoji \ud83d\ude00"
+    },
+    {
+      "severity": "error",
+      "code": "E-CTP-ON",
+      "file": "p\"q\\r.ctp",
+      "line": 2,
+      "column": null,
+      "message": "verdict words in text: HOLDS FAILS"
+    }
+  ],
+  "inputsAccepted": false,
+  "model": null,
+  "stop": null,
+  "checks": [],
+  "interrupted": false,
+  "exit": 4,
+  "end": "ctphi-report-1"
+}

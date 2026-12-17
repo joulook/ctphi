@@ -1,0 +1,23 @@
+CTPHI-REPORT ctphi-report-1 check
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69
+input:      "props/p.ctp" ctp 99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9
+inputs:     accepted
+stop:       none
+model:      dtg "D_ex", states 14, edges 20
+CTPHI-CHECK "s1" on "D_ex"
+  semantics:  integer
+  property:   "strongsync(e,f;0)"; reading: system-level Boolean combination
+  compiled:   job "s1.p1" "distinct timestamps of \"e\", by fixed span"
+  compiled:   job "s1.p2" "distinct timestamps of \"f\", by fixed span"
+  compiled:   job "s1.1" "StrongSync as a clause"
+  verdict:    UNKNOWN
+  basis:      none
+  caveat:     distinct-event-timestamps-required "e" failed "f" passed: "For StrongSync and the zero-jitter members under `reference strict`, distinct occurrences of each of their events must have distinct timestamps; the tool checks this first, once per event; where the check fails, each member that needs it has an unknown value, and the property is unknown unless the rest of it decides the answer. No other check has this condition. Parameter: the event."
+  precheck:   "s1.p1" "e" failed
+  precheck:   "s1.p2" "f" passed
+  unknown-reason: distinct-event-timestamps-required "e"
+  evidence:   not applicable
+  stats:      none
+status: interrupted=no exit=2
+END ctphi-report-1
