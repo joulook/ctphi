@@ -16,11 +16,20 @@
 
 package io.github.joulook.ctphi.cli.internal;
 
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
+import java.nio.file.FileSystemLoopException;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
+
 /**
  * Makes untrusted text, such as a command-line argument or an exception message, safe to print in
  * a one-line diagnostic.
  */
-final class Diagnostics {
+public final class Diagnostics {
 
     /** The number of code points of the original text that a diagnostic shows at most. */
     static final int MAX_CODE_POINTS = 120;
@@ -37,14 +46,122 @@ final class Diagnostics {
      * surrogates, private-use and unassigned code points) is written as {@code \}{@code uXXXX}, one
      * escape per UTF-16 unit. Text longer than {@link #MAX_CODE_POINTS} code points is cut there and
      * followed by {@code ...} and its full length in code points. The result is therefore a single
-     * line of bounded length.
+     * line of bounded length. A file path is quoted with {@link #quotePath} instead.
      *
      * @param text the text to quote
      * @return the quoted, escaped and possibly shortened text
      */
-    static String quote(String text) {
+    public static String quote(String text) {
+        return quote(text, MAX_CODE_POINTS);
+    }
+
+    /**
+     * Returns the file path {@code path} in single quotes, escaped as {@link #quote} does but never
+     * shortened: a diagnostic names a file whole, so that the file can be found.
+     *
+     * @param path the path to quote
+     * @return the quoted and escaped path
+     */
+    public static String quotePath(String path) {
+        return quote(path, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Returns the detail message of {@code failure} for a diagnostic, or {@code "null"} when it has
+     * none. Reading the message runs code of the failure's class, which may itself fail; the
+     * result is then a fixed text, so that a report of a failure never fails for its message.
+     *
+     * @param failure the failure
+     * @return its message, {@code "null"}, or {@code "(the message could not be read)"}
+     * @throws NullPointerException if {@code failure} is null
+     */
+    public static String messageOf(Throwable failure) {
+        if (failure == null) {
+            throw new NullPointerException("failure");
+        }
+        try {
+            return String.valueOf(failure.getMessage());
+        } catch (Throwable unreadable) {
+            return "(the message could not be read)";
+        }
+    }
+
+    /**
+     * Returns why {@code failure} happened, without the files it names: for a file-system failure,
+     * the reason the file system gave, or, when it gave none, a phrase for the kind of failure,
+     * such as {@code "permission denied"}; for any other failure, its message as
+     * {@link #messageOf} reads it. Reading the reason is guarded as reading a message is.
+     *
+     * @param failure the failure
+     * @return the reason
+     * @throws NullPointerException if {@code failure} is null
+     */
+    public static String reasonOf(Throwable failure) {
+        if (failure == null) {
+            throw new NullPointerException("failure");
+        }
+        if (!(failure instanceof FileSystemException fileSystem)) {
+            return messageOf(failure);
+        }
+        try {
+            String reason = fileSystem.getReason();
+            if (reason != null) {
+                return reason;
+            }
+        } catch (Throwable unreadable) {
+            return "(the message could not be read)";
+        }
+        if (failure instanceof AccessDeniedException) {
+            return "permission denied";
+        } else if (failure instanceof NoSuchFileException) {
+            return "no such file or directory";
+        } else if (failure instanceof FileAlreadyExistsException) {
+            return "the file exists";
+        } else if (failure instanceof DirectoryNotEmptyException) {
+            return "the directory is not empty";
+        } else if (failure instanceof NotDirectoryException) {
+            return "not a directory";
+        } else if (failure instanceof AtomicMoveNotSupportedException) {
+            return "an atomic move is not supported";
+        } else if (failure instanceof FileSystemLoopException) {
+            return "a loop of symbolic links";
+        }
+        return failure.getClass().getName();
+    }
+
+    /**
+     * Describes {@code failure} for a message that does not name its files otherwise: for a
+     * file-system failure, each file it names, quoted, then its reason as {@link #reasonOf} gives
+     * it, quoted; for any other failure, its message, quoted. Reading them is guarded as reading a
+     * message is.
+     *
+     * @param failure the failure
+     * @return the description
+     * @throws NullPointerException if {@code failure} is null
+     */
+    public static String describe(Throwable failure) {
+        if (failure == null) {
+            throw new NullPointerException("failure");
+        }
+        String reason = quotePath(reasonOf(failure));
+        if (!(failure instanceof FileSystemException fileSystem)) {
+            return reason;
+        }
+        String files;
+        try {
+            String file = fileSystem.getFile();
+            String other = fileSystem.getOtherFile();
+            files = (file == null ? "" : quotePath(file) + (other == null ? "" : " and "))
+                    + (other == null ? "" : quotePath(other));
+        } catch (Throwable unreadable) {
+            files = "";
+        }
+        return files.isEmpty() ? reason : files + ": " + reason;
+    }
+
+    private static String quote(String text, int maxCodePoints) {
         int length = text.codePointCount(0, text.length());
-        int end = length > MAX_CODE_POINTS ? text.offsetByCodePoints(0, MAX_CODE_POINTS) : text.length();
+        int end = length > maxCodePoints ? text.offsetByCodePoints(0, maxCodePoints) : text.length();
         StringBuilder quoted = new StringBuilder(end + 16).append('\'');
         int i = 0;
         while (i < end) {

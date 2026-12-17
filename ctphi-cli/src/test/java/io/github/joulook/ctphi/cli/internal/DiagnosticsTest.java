@@ -17,7 +17,19 @@
 package io.github.joulook.ctphi.cli.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
+import java.nio.file.FileSystemLoopException;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
+import java.util.List;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /** Tests how untrusted text is quoted for one-line diagnostics. */
@@ -61,5 +73,68 @@ class DiagnosticsTest {
         String emoji = "\uD83D\uDE00".repeat(Diagnostics.MAX_CODE_POINTS + 1);
         assertEquals("'" + "\uD83D\uDE00".repeat(Diagnostics.MAX_CODE_POINTS) + "'... (121 characters)",
                 Diagnostics.quote(emoji));
+    }
+
+    /** A path is escaped like any text but never shortened, so that the file can be found. */
+    @Test
+    void pathIsEscapedButNeverShortened() {
+        String path = "/" + "d".repeat(4 * Diagnostics.MAX_CODE_POINTS) + "/caf\u00e9'\u0001.json";
+        assertEquals("'/" + "d".repeat(4 * Diagnostics.MAX_CODE_POINTS) + "/caf\u00e9\\u0027\\u0001.json'",
+                Diagnostics.quotePath(path));
+    }
+
+    /**
+     * A file-system failure is told by its reason, or by a phrase for its kind when it has none,
+     * never by its path alone; the files it names are quoted once.
+     */
+    @Test
+    void fileSystemFailuresAreToldByTheirReason() {
+        assertEquals("permission denied", Diagnostics.reasonOf(new AccessDeniedException("/d/r.txt")));
+        assertEquals("no such file or directory", Diagnostics.reasonOf(new NoSuchFileException("/d/r.txt")));
+        assertEquals("the file exists", Diagnostics.reasonOf(new FileAlreadyExistsException("/d/r.txt")));
+        assertEquals("the directory is not empty", Diagnostics.reasonOf(new DirectoryNotEmptyException("/d")));
+        assertEquals("not a directory", Diagnostics.reasonOf(new NotDirectoryException("/d")));
+        assertEquals("an atomic move is not supported",
+                Diagnostics.reasonOf(new AtomicMoveNotSupportedException("/a", "/b", null)));
+        assertEquals("a loop of symbolic links", Diagnostics.reasonOf(new FileSystemLoopException("/d")));
+        assertEquals(FileSystemException.class.getName(), Diagnostics.reasonOf(new FileSystemException("/d")));
+        assertEquals("Read-only file system",
+                Diagnostics.reasonOf(new AccessDeniedException("/d/r.txt", null, "Read-only file system")));
+        assertEquals("disk full", Diagnostics.reasonOf(new IOException("disk full")));
+        assertEquals("'/d/r.txt': 'permission denied'", Diagnostics.describe(new AccessDeniedException("/d/r.txt")));
+        assertEquals("'/a' and '/b': 'an atomic move is not supported'",
+                Diagnostics.describe(new AtomicMoveNotSupportedException("/a", "/b", null)));
+        assertEquals("'permission denied'", Diagnostics.describe(new AccessDeniedException(null)));
+        assertEquals("'disk full'", Diagnostics.describe(new IOException("disk full")));
+    }
+
+    /** Each reader of a failure names its parameter when it is null. */
+    @Test
+    void failureReadersRefuseNull() {
+        List<Function<Throwable, String>> readers = List.of(Diagnostics::messageOf, Diagnostics::reasonOf,
+                Diagnostics::describe);
+        for (Function<Throwable, String> reader : readers) {
+            assertEquals("failure", assertThrows(NullPointerException.class, () -> reader.apply(null)).getMessage());
+        }
+    }
+
+    /** A reason or file name that cannot be read leaves a fixed text, and no exception. */
+    @Test
+    void unreadableReasonsAndFilesAreReplaced() {
+        FileSystemException unreadable = new FileSystemException("/d") {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getReason() {
+                throw new IllegalStateException("unreadable");
+            }
+
+            @Override
+            public String getFile() {
+                throw new IllegalStateException("unreadable");
+            }
+        };
+        assertEquals("(the message could not be read)", Diagnostics.reasonOf(unreadable));
+        assertEquals("'(the message could not be read)'", Diagnostics.describe(unreadable));
     }
 }
