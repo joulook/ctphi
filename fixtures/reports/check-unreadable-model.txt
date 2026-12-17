@@ -1,0 +1,10 @@
+CTPHI-REPORT ctphi-report-1 check
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm none
+input:      "props/p.ctp" ctp none
+diagnostic: error E-IO-READ "models/d.ctm" "cannot read the file: permission denied"
+inputs:     not accepted
+stop:       none
+model:      none (not built)
+status: interrupted=no exit=4
+END ctphi-report-1

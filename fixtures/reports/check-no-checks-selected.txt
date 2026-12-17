@@ -1,0 +1,9 @@
+CTPHI-REPORT ctphi-report-1 check
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69
+input:      "props/p.ctp" ctp 99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9
+inputs:     accepted
+stop:       none
+model:      dtg "D_ex", states 14, edges 20
+status: interrupted=no exit=0
+END ctphi-report-1

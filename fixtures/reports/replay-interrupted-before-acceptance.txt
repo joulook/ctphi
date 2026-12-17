@@ -1,0 +1,12 @@
+CTPHI-REPORT ctphi-report-1 replay
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69
+input:      "props/p.ctp" ctp none
+input:      "certs/c1.1.ctc" ctc none
+input:      "certs/HOLDS-FAILS.ctc" ctc none
+input:      "certs/c2.1.ctc" ctc none
+inputs:     not accepted
+stop:       INTERRUPTED
+model:      none (not built)
+status: interrupted=yes exit=none
+END ctphi-report-1

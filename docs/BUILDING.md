@@ -36,6 +36,19 @@ only. The build uses only Gradle's core plugins.
   started that are visible at that moment. Processes that have detached themselves or been
   reparented, and processes left running after the interpreter exits normally, may remain.
   The full output is kept in `build/tmp/diffTest/`; only its end is shown.
+- What `diffTest` adds to `check`: the checks of the report schema in `oracles/` (the golden
+  reports and their rejected variants, and reports that the Java writers produce from random
+  report models), and the differential tests of the graph algorithms. The tests that need the
+  Java adapter, the random reports and the differential tests, run only under `diffTest`; run
+  directly with `python3 -m unittest`, they are skipped.
+- Five tests of `ctphi-cli` take away a permission from a temporary directory or file and are
+  skipped, through a JUnit assumption, when the file system lets the user act anyway, as it does
+  for root: `CommandStartTest.uninspectableInputIsNoFailureAtTheStart`,
+  `CommandStartTest.uninspectableOutputIsAFailureAtTheStart`,
+  `CommandStartTest.uninspectableCertificateGivenTwiceIsAUsageError`,
+  `ReportPipelineTest.readOnlyOutputDirectoryPublishesNothing` and
+  `ReportPipelineTest.uninspectableInputIsRejectedInTheReport`. Run the tests as a user other
+  than root for all of them to run.
 - `kronosTest` is skipped, with a message, when `-Pctphi.kronosDir` is not given. No test on Kronos
   models exists yet, so with a directory it currently runs nothing.
 

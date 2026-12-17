@@ -1,0 +1,275 @@
+{
+  "reports": [
+    {
+      "name": "check-interrupted-at-entry",
+      "command": "check",
+      "selection": [],
+      "exit": null
+    },
+    {
+      "name": "check-feature-refused",
+      "command": "check",
+      "selection": [],
+      "exit": 6
+    },
+    {
+      "name": "check-no-checks-selected",
+      "command": "check",
+      "selection": [],
+      "exit": 0
+    },
+    {
+      "name": "check-holds-only",
+      "command": "check",
+      "selection": [
+        "c1"
+      ],
+      "exit": 0
+    },
+    {
+      "name": "check-fails-only",
+      "command": "check",
+      "selection": [
+        "c1"
+      ],
+      "exit": 1
+    },
+    {
+      "name": "check-fails-and-unknown",
+      "command": "check",
+      "selection": [
+        "c1",
+        "c2"
+      ],
+      "exit": 2
+    },
+    {
+      "name": "check-unreadable-model",
+      "command": "check",
+      "selection": [],
+      "exit": 4
+    },
+    {
+      "name": "check-limit-time-in-model",
+      "command": "check",
+      "selection": [
+        "c1",
+        "c2"
+      ],
+      "exit": 3
+    },
+    {
+      "name": "check-limit-states-in-model",
+      "command": "check",
+      "selection": [
+        "c1",
+        "c2"
+      ],
+      "exit": 3
+    },
+    {
+      "name": "check-limit-memory-in-model",
+      "command": "check",
+      "selection": [
+        "c1",
+        "c2"
+      ],
+      "exit": 3
+    },
+    {
+      "name": "check-interrupted-while-reading",
+      "command": "check",
+      "selection": [],
+      "exit": null
+    },
+    {
+      "name": "check-time-limit-while-reading",
+      "command": "check",
+      "selection": [],
+      "exit": 3
+    },
+    {
+      "name": "check-time-limit-in-second-check",
+      "command": "check",
+      "selection": [
+        "c1",
+        "c2",
+        "c3"
+      ],
+      "exit": 3
+    },
+    {
+      "name": "check-interrupted-in-second-check",
+      "command": "check",
+      "selection": [
+        "c1",
+        "c2",
+        "c3"
+      ],
+      "exit": null
+    },
+    {
+      "name": "check-unknown-check-id",
+      "command": "check",
+      "selection": [],
+      "exit": 4
+    },
+    {
+      "name": "check-record-variants",
+      "command": "check",
+      "selection": [
+        "holds",
+        "fails",
+        "fails-uncertified",
+        "unknown",
+        "memory",
+        "no-dense"
+      ],
+      "exit": 3
+    },
+    {
+      "name": "check-distinct-timestamps-unknown",
+      "command": "check",
+      "selection": [
+        "s1"
+      ],
+      "exit": 2
+    },
+    {
+      "name": "check-failed-precheck-decided",
+      "command": "check",
+      "selection": [
+        "s2"
+      ],
+      "exit": 0
+    },
+    {
+      "name": "check-decided-with-no-obtained-value",
+      "command": "check",
+      "selection": [
+        "s4"
+      ],
+      "exit": 0
+    },
+    {
+      "name": "check-unknown-for-two-reasons",
+      "command": "check",
+      "selection": [
+        "s3"
+      ],
+      "exit": 2
+    },
+    {
+      "name": "check-states-limit-between-checks",
+      "command": "check",
+      "selection": [
+        "c1",
+        "c2"
+      ],
+      "exit": 3
+    },
+    {
+      "name": "check-time-limit-between-checks",
+      "command": "check",
+      "selection": [
+        "c1",
+        "c2",
+        "c3"
+      ],
+      "exit": 3
+    },
+    {
+      "name": "check-time-limit-after-last-check",
+      "command": "check",
+      "selection": [
+        "c1"
+      ],
+      "exit": 3
+    },
+    {
+      "name": "check-interrupted-after-last-check",
+      "command": "check",
+      "selection": [
+        "c1"
+      ],
+      "exit": null
+    },
+    {
+      "name": "check-pattern-caveat",
+      "command": "check",
+      "selection": [
+        "p1"
+      ],
+      "exit": 0
+    },
+    {
+      "name": "check-network-invalid-init",
+      "command": "check",
+      "selection": [
+        "n1"
+      ],
+      "exit": 0
+    },
+    {
+      "name": "check-escaped-text",
+      "command": "check",
+      "selection": [],
+      "exit": 4
+    },
+    {
+      "name": "replay-all-confirmed",
+      "command": "replay",
+      "selection": [
+        "certs/c1.1.ctc",
+        "certs/HOLDS-FAILS.ctc",
+        "certs/c2.1.ctc"
+      ],
+      "exit": 0
+    },
+    {
+      "name": "replay-one-rejected",
+      "command": "replay",
+      "selection": [
+        "certs/c1.1.ctc",
+        "certs/HOLDS-FAILS.ctc",
+        "certs/c2.1.ctc"
+      ],
+      "exit": 1
+    },
+    {
+      "name": "replay-unselected-check-not-mentioned",
+      "command": "replay",
+      "selection": [
+        "certs/c1.1.ctc",
+        "certs/HOLDS-FAILS.ctc"
+      ],
+      "exit": 0
+    },
+    {
+      "name": "replay-interrupted-before-acceptance",
+      "command": "replay",
+      "selection": [],
+      "exit": null
+    },
+    {
+      "name": "replay-states-limit-between-replays",
+      "command": "replay",
+      "selection": [
+        "certs/c1.1.ctc",
+        "certs/HOLDS-FAILS.ctc",
+        "certs/c2.1.ctc"
+      ],
+      "exit": 3
+    },
+    {
+      "name": "replay-limit-in-model",
+      "command": "replay",
+      "selection": [
+        "certs/c1.1.ctc",
+        "certs/HOLDS-FAILS.ctc",
+        "certs/c2.1.ctc"
+      ],
+      "exit": 3
+    }
+  ]
+}

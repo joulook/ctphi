@@ -1,0 +1,27 @@
+CTPHI-REPORT ctphi-report-1 check
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69
+input:      "props/p.ctp" ctp 99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9
+inputs:     accepted
+stop:       none
+model:      dtg "D_ex", states 14, edges 20
+CTPHI-CHECK "c1" on "D_ex"
+  semantics:  integer
+  property:   "sd(a,b,4,8)"; reading: system-level Boolean combination
+  compiled:   job "c1.1" "clauseR on the observer"
+  compiled:   pair "a" "b", lag bound 7, budget none
+  verdict:    HOLDS
+  basis:      sd-observer-exact
+  caveats:    none
+  evidence:   not applicable
+  explanation: clause "c1.1" true, decides, uncertified
+  stats:      states=14
+CTPHI-CHECK "c2" on "D_ex"
+  semantics:  integer
+  status:     INTERRUPTED, started, no verdict
+  caveats:    none
+  stats:      states=3
+CTPHI-CHECK "c3" not evaluated
+  status:     INTERRUPTED
+status: interrupted=yes exit=none
+END ctphi-report-1

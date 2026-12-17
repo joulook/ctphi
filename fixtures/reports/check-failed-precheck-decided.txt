@@ -1,0 +1,25 @@
+CTPHI-REPORT ctphi-report-1 check
+tool:       ctphi "0.0.0-synthetic"
+input:      "models/d.ctm" ctm d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69
+input:      "props/p.ctp" ctp 99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9
+inputs:     accepted
+stop:       none
+model:      dtg "D_ex", states 14, edges 20
+CTPHI-CHECK "s2" on "D_ex"
+  semantics:  integer
+  property:   "strongsync(e,f;0) || sd(a,b,4,8)"; reading: system-level Boolean combination
+  compiled:   job "s2.p1" "distinct timestamps of \"e\", by fixed span"
+  compiled:   job "s2.p2" "distinct timestamps of \"f\", by fixed span"
+  compiled:   job "s2.1" "StrongSync as a clause"
+  compiled:   job "s2.2" "clauseR on the observer"
+  compiled:   pair "a" "b", lag bound 7, budget none
+  verdict:    HOLDS
+  basis:      sd-observer-exact, decided-for-all-unknown-values
+  caveat:     distinct-event-timestamps-required "e" failed "f" passed: "For StrongSync and the zero-jitter members under `reference strict`, distinct occurrences of each of their events must have distinct timestamps; the tool checks this first, once per event; where the check fails, each member that needs it has an unknown value, and the property is unknown unless the rest of it decides the answer. No other check has this condition. Parameter: the event."
+  precheck:   "s2.p1" "e" failed
+  precheck:   "s2.p2" "f" passed
+  evidence:   not applicable
+  explanation: clause "s2.2" true, decides, uncertified
+  stats:      none
+status: interrupted=no exit=0
+END ctphi-report-1

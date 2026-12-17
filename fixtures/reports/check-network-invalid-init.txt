@@ -1,0 +1,22 @@
+CTPHI-REPORT ctphi-report-1 check
+tool:       ctphi "0.0.0-synthetic"
+input:      "net/a.tg" tg d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69
+input:      "net/b.tg" tg 99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9
+input:      "props/n.ctp" ctp 7788c1f80817d66503a4acf2e279043f3e9d5d9b9ad4d861ac43d763f8eba5e2
+inputs:     accepted
+stop:       none
+model:      network "system", components "a" "b", composed graph: states 6, edges 9, INVALID_INIT, closed: yes
+CTPHI-CHECK "n1" on "system"
+  semantics:  integer
+  property:   "sd(a,b,0,inf)"; reading: system-level Boolean combination
+  compiled:   job "n1.1" "event distance on the observer"
+  compiled:   pair "a" "b", lag bound infinite, budget none
+  verdict:    HOLDS
+  dense:      HOLDS (dense-boolean-combination (pending))
+  basis:      network-integer-exact, invalid-initialisation-convention, dense-boolean-combination (pending)
+  caveat:     tg-not-kronos-product: "A `.tg` input is read as a network of the network model, not as Kronos's product composition."
+  evidence:   not applicable
+  explanation: clause "n1.1" true, decides, uncertified
+  stats:      none
+status: interrupted=no exit=0
+END ctphi-report-1

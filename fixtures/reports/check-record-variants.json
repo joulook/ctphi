@@ -1,0 +1,315 @@
+{
+  "schema": "ctphi-report-1",
+  "tool": {
+    "name": "ctphi",
+    "version": "0.0.0-synthetic"
+  },
+  "command": "check",
+  "inputs": [
+    {
+      "path": "models/d.ctm",
+      "kind": "ctm",
+      "sha256": "d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69"
+    },
+    {
+      "path": "props/p.ctp",
+      "kind": "ctp",
+      "sha256": "99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9"
+    }
+  ],
+  "diagnostics": [],
+  "inputsAccepted": true,
+  "model": {
+    "name": "D_ex",
+    "kind": "dtg",
+    "states": 14,
+    "edges": 20,
+    "closed": null,
+    "invalidInit": false,
+    "components": []
+  },
+  "stop": null,
+  "checks": [
+    {
+      "id": "holds",
+      "evaluated": true,
+      "complete": true,
+      "status": "HOLDS",
+      "semantics": "integer",
+      "property": "sd(a,b,4,8)",
+      "compiled": {
+        "jobs": [
+          {
+            "job": "holds.1",
+            "description": "clauseR on the observer"
+          }
+        ],
+        "pairs": [
+          {
+            "events": [
+              "a",
+              "b"
+            ],
+            "lagBound": "7",
+            "budget": null,
+            "budgetSufficient": null
+          }
+        ]
+      },
+      "dense": {
+        "status": "NOT_REQUESTED",
+        "text": null,
+        "basis": []
+      },
+      "unknownReason": null,
+      "limit": null,
+      "basis": [
+        "sd-observer-exact"
+      ],
+      "pending": [],
+      "caveats": [],
+      "prechecks": [],
+      "clauses": [
+        {
+          "job": "holds.1",
+          "value": "true",
+          "decides": true,
+          "certificate": null,
+          "checker": null,
+          "evidence": []
+        }
+      ],
+      "certified": null,
+      "stats": {
+        "states": 14
+      }
+    },
+    {
+      "id": "fails",
+      "evaluated": true,
+      "complete": true,
+      "status": "FAILS",
+      "semantics": "integer",
+      "property": "sd(a,b,0,3)",
+      "compiled": {
+        "jobs": [
+          {
+            "job": "fails.1",
+            "description": "clauseR on the observer"
+          }
+        ],
+        "pairs": [
+          {
+            "events": [
+              "a",
+              "b"
+            ],
+            "lagBound": "123456789012345678901234567890",
+            "budget": null,
+            "budgetSufficient": null
+          }
+        ]
+      },
+      "dense": {
+        "status": "NOT_REQUESTED",
+        "text": null,
+        "basis": []
+      },
+      "unknownReason": null,
+      "limit": null,
+      "basis": [
+        "sd-observer-exact"
+      ],
+      "pending": [
+        "observer-counterexample-certificate",
+        "compressed-certificate-checking"
+      ],
+      "caveats": [],
+      "prechecks": [],
+      "clauses": [
+        {
+          "job": "fails.1",
+          "value": "false",
+          "decides": true,
+          "certificate": "fails.1.ctc",
+          "checker": "CONFIRMED",
+          "evidence": [
+            "observer-counterexample-certificate",
+            "compressed-certificate-checking"
+          ]
+        }
+      ],
+      "certified": true,
+      "stats": {
+        "grammarRules": 31,
+        "states": 14
+      }
+    },
+    {
+      "id": "fails-uncertified",
+      "evaluated": true,
+      "complete": true,
+      "status": "FAILS",
+      "semantics": "integer",
+      "property": "!clauseI(a,b; true)",
+      "compiled": {
+        "jobs": [
+          {
+            "job": "fails-uncertified.1",
+            "description": "clauseI on the observer"
+          }
+        ],
+        "pairs": []
+      },
+      "dense": {
+        "status": "NOT_REQUESTED",
+        "text": null,
+        "basis": []
+      },
+      "unknownReason": null,
+      "limit": null,
+      "basis": [
+        "simple-clause-observer-exact"
+      ],
+      "pending": [],
+      "caveats": [],
+      "prechecks": [],
+      "clauses": [
+        {
+          "job": "fails-uncertified.1",
+          "value": "true",
+          "decides": true,
+          "certificate": null,
+          "checker": null,
+          "evidence": []
+        }
+      ],
+      "certified": false,
+      "stats": {}
+    },
+    {
+      "id": "unknown",
+      "evaluated": true,
+      "complete": true,
+      "status": "UNKNOWN",
+      "semantics": "integer",
+      "property": "clauseR(a,b; trigger true; skip false; left true; within [0,5]; target true)",
+      "compiled": {
+        "jobs": [
+          {
+            "job": "unknown.1",
+            "description": "clauseR by budgeted labelling"
+          }
+        ],
+        "pairs": [
+          {
+            "events": [
+              "a",
+              "b"
+            ],
+            "lagBound": "9",
+            "budget": "2",
+            "budgetSufficient": false
+          }
+        ]
+      },
+      "dense": {
+        "status": "NOT_REQUESTED",
+        "text": null,
+        "basis": []
+      },
+      "unknownReason": [
+        {
+          "reason": "budget",
+          "pairs": [
+            [
+              "a",
+              "b"
+            ]
+          ],
+          "clauses": [
+            "unknown.1"
+          ]
+        }
+      ],
+      "limit": null,
+      "basis": [
+        "budgeted-labelling-three-valued"
+      ],
+      "pending": [
+        "budgeted-labelling-three-valued"
+      ],
+      "caveats": [],
+      "prechecks": [],
+      "clauses": [
+        {
+          "job": "unknown.1",
+          "value": "?",
+          "decides": true,
+          "certificate": null,
+          "checker": null,
+          "evidence": []
+        }
+      ],
+      "certified": null,
+      "stats": {}
+    },
+    {
+      "id": "memory",
+      "evaluated": true,
+      "complete": false,
+      "status": "LIMIT",
+      "limit": "memory",
+      "semantics": "integer",
+      "caveats": [],
+      "stats": {
+        "states": 40
+      }
+    },
+    {
+      "id": "no-dense",
+      "evaluated": true,
+      "complete": true,
+      "status": "HOLDS",
+      "semantics": "tick",
+      "property": "clauseS(a,b; trigger true; skip false; within [0,2])",
+      "compiled": {
+        "jobs": [
+          {
+            "job": "no-dense.1",
+            "description": "clauseS in tick semantics"
+          }
+        ],
+        "pairs": []
+      },
+      "dense": {
+        "status": "NONE",
+        "text": "HOLDS in tick semantics",
+        "basis": []
+      },
+      "unknownReason": null,
+      "limit": null,
+      "basis": [
+        "network-tick-semantics"
+      ],
+      "pending": [],
+      "caveats": [],
+      "prechecks": [],
+      "clauses": [
+        {
+          "job": "no-dense.1",
+          "value": "true",
+          "decides": true,
+          "certificate": null,
+          "checker": null,
+          "evidence": []
+        }
+      ],
+      "certified": null,
+      "stats": {}
+    }
+  ],
+  "interrupted": false,
+  "exit": 3,
+  "end": "ctphi-report-1"
+}

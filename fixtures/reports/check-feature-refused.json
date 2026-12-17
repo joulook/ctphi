@@ -1,0 +1,37 @@
+{
+  "schema": "ctphi-report-1",
+  "tool": {
+    "name": "ctphi",
+    "version": "0.0.0-synthetic"
+  },
+  "command": "check",
+  "inputs": [
+    {
+      "path": "models/d.ctm",
+      "kind": "ctm",
+      "sha256": "d76f36ed5f851e3d704778cec654530641adf8b0ee3c15c1a6802ba5688b9d69"
+    },
+    {
+      "path": "props/p.ctp",
+      "kind": "ctp",
+      "sha256": "99d3a91e7e87eb4997107275226155498555e34322ffebe829e79cb7daeca5b9"
+    }
+  ],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "E-FEATURE-UNAVAILABLE",
+      "file": "props/p.ctp",
+      "line": 4,
+      "column": 1,
+      "message": "this build does not implement the property kind of check c2"
+    }
+  ],
+  "inputsAccepted": false,
+  "model": null,
+  "stop": null,
+  "checks": [],
+  "interrupted": false,
+  "exit": 6,
+  "end": "ctphi-report-1"
+}
