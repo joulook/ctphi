@@ -193,7 +193,21 @@ public final class Dtg implements Accounted {
      * @return the estimate in bytes
      */
     static long nameBytes(String name) {
-        return 24 + roundUp8(16 + 2L * name.length());
+        return nameBytes(name.length());
+    }
+
+    /**
+     * Returns the estimated bytes of a name of {@code length} characters, as {@link #nameBytes(String)}.
+     *
+     * @param length the number of characters
+     * @return the estimate in bytes
+     * @throws IllegalArgumentException if {@code length} is negative
+     */
+    public static long nameBytes(int length) {
+        if (length < 0) {
+            throw new IllegalArgumentException("a negative length: " + length);
+        }
+        return 24 + roundUp8(16 + 2L * length);
     }
 
     private static long roundUp8(long bytes) {
