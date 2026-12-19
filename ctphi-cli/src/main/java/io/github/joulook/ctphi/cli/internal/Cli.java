@@ -19,7 +19,6 @@ package io.github.joulook.ctphi.cli.internal;
 import io.github.joulook.ctphi.cli.api.ExitCode;
 import io.github.joulook.ctphi.cli.internal.output.StartValidation;
 import io.github.joulook.ctphi.cli.internal.report.InputFile;
-import io.github.joulook.ctphi.cli.internal.report.InputKind;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -120,8 +119,8 @@ final class Cli {
     }
 
     /**
-     * Starts a command: validates its output paths against its inputs, and its certificates
-     * against each other, then refuses it, since this build implements no command. Nothing is read,
+     * Starts a command: validates its output paths against its inputs, and its inputs against
+     * each other, then refuses it, since this build implements no command. Nothing is read,
      * created or removed.
      *
      * @param line the command line
@@ -131,15 +130,10 @@ final class Cli {
      */
     static ExitCode start(CommandLine line, PrintStream err) {
         List<Path> inputs = new ArrayList<>();
-        List<Path> certificates = new ArrayList<>();
         for (InputFile input : line.inputs()) {
             inputs.add(Path.of(input.path()));
-            if (input.kind() == InputKind.CTC) {
-                certificates.add(inputs.get(inputs.size() - 1));
-            }
         }
-        Optional<StartValidation.Refusal> refusal = StartValidation.validate(inputs, certificates, line.output(),
-                line.evidence());
+        Optional<StartValidation.Refusal> refusal = StartValidation.validate(inputs, line.output(), line.evidence());
         if (refusal.isPresent()) {
             err.print(PROGRAM + ": " + refusal.get().message() + "\n");
             err.flush();

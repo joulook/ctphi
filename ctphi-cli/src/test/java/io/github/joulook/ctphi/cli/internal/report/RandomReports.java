@@ -182,12 +182,12 @@ public final class RandomReports {
             int unselected = 0;
             for (CertificateRecord certificate : certificates) {
                 if (random.nextInt(4) == 0) {
-                    inputs.add(new InputFile("p" + unselected++ + ":" + text(), InputKind.CTC, digest()));
+                    inputs.add(new InputFile("u" + unselected++ + ":" + text(), InputKind.CTC, digest()));
                 }
                 inputs.add(new InputFile(certificate.file(), InputKind.CTC, certificate.sha256()));
             }
             if (certificates.isEmpty() || random.nextInt(4) == 0) {
-                inputs.add(new InputFile("p" + unselected + ":" + text(), InputKind.CTC, digest()));
+                inputs.add(new InputFile("u" + unselected + ":" + text(), InputKind.CTC, digest()));
             }
         }
         return new Report(kind, text(), inputs, diagnostics, true, model, checks, certificates, stop);

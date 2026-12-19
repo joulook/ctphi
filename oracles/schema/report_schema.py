@@ -267,8 +267,8 @@ def check_inputs(inputs, command):
     else:
         require(len(rest) >= 2 and rest[0] == "ctp" and all(kind == "ctc" for kind in rest[1:]),
                 "a replay report's inputs end with one property file, then certificates")
-        paths = [item["path"] for item in inputs[models + 1:]]
-        require(len(set(paths)) == len(paths), "the certificate inputs have distinct paths")
+    paths = [item["path"] for item in inputs]
+    require(len(set(paths)) == len(paths), "the inputs have distinct paths")
 
 
 def check_diagnostics(diagnostics):

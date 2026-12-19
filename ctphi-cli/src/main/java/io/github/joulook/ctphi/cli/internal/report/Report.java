@@ -32,7 +32,7 @@ import java.util.Set;
  *   <li>a {@code check} report has check records and a {@code replay} report certificate records;
  *   <li>the inputs are those the command takes, in order: one or more model files, all
  *       {@code .tg} or all {@code .ctm}, then one property file, then for {@code replay} one or
- *       more certificates, whose paths are distinct, and for {@code check} none;
+ *       more certificates, and for {@code check} none; the paths of all inputs are distinct;
  *   <li>while the inputs are not accepted there is no model and no record, and there is an error
  *       diagnostic or a stop, which is why they were not accepted;
  *   <li>once they are accepted there is no error diagnostic, and every input has its digest;
@@ -270,8 +270,7 @@ public record Report(Kind kind, String toolVersion, List<InputFile> inputs, List
         if ((kind == Kind.CHECK) != (models + 1 == inputs.size())) {
             throw new IllegalArgumentException("a replay report has certificates as inputs, and a check report none");
         }
-        Args.distinct(inputs.subList(models + 1, inputs.size()).stream().map(InputFile::path).toList(),
-                "the paths of the certificate inputs");
+        Args.distinct(inputs.stream().map(InputFile::path).toList(), "the paths of the inputs");
     }
 
     /**
