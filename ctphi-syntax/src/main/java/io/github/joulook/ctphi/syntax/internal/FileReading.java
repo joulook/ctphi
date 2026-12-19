@@ -16,6 +16,7 @@
 package io.github.joulook.ctphi.syntax.internal;
 
 import io.github.joulook.ctphi.core.api.Budget;
+import io.github.joulook.ctphi.core.api.CheckDeclaration;
 import io.github.joulook.ctphi.core.api.DiagnosticSink;
 import io.github.joulook.ctphi.core.api.Interrupted;
 import io.github.joulook.ctphi.core.api.LimitExceeded;
@@ -31,7 +32,7 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * Reads model files from streams, for the reader of the public interface of the
+ * Reads model and property files from streams, for the readers of the public interface of the
  * module. Not part of that interface.
  */
 public final class FileReading {
@@ -100,6 +101,22 @@ public final class FileReading {
         }
     }
 
+    /**
+     * What the reading of one property file gives.
+     *
+     * @param parsed whether the parsing reached the end of the file
+     * @param checks the checks in file order; empty if the file was not parsed
+     * @param storage the reservation of the result object and the list of checks
+     * @param sha256 the digest of all bytes of the file, 64 lower-case hexadecimal digits
+     */
+    public record Properties(boolean parsed, List<CheckDeclaration> checks, Reservation storage, String sha256) {
+
+        /** Closes the checks and the reservation, for a caller that cannot hand them over. */
+        public void close() {
+            closeAll(checks, storage);
+        }
+    }
+
     /** Closes each of the results, then the reservation, even if a close throws. */
     private static void closeAll(List<? extends AutoCloseable> results, Reservation storage) {
         try {
@@ -112,6 +129,49 @@ public final class FileReading {
             }
         } finally {
             storage.close();
+        }
+    }
+
+    /**
+     * Reads one property file to its end and, if the parsing reaches its end, applies the static
+     * checks that need this file only. The diagnostics go to the sink as they are found. Whatever
+     * ends the read, everything made so far and not handed over is closed.
+     *
+     * @param input the bytes of the file; the caller closes it
+     * @param file the path of the file, as given on the command line
+     * @param budget the budget of the read
+     * @param sink takes the diagnostics
+     * @return the result, whose checks and reservation the caller closes
+     * @throws IOException if the file cannot be read
+     * @throws Interrupted if the budget is interrupted
+     * @throws LimitExceeded if a limit of the budget is reached, or the sink cannot keep a
+     *     diagnostic
+     */
+    public static Properties properties(InputStream input, String file, Budget budget, DiagnosticSink sink)
+            throws IOException {
+        Reservation storage = budget.reserve(RESULT_BYTES);
+        List<CheckDeclaration> checks = List.of();
+        boolean handedOver = false;
+        try {
+            DigestInputStream digesting = digesting(input);
+            boolean parsed;
+            String sha256;
+            try (CtpParser parser = new CtpParser(digesting, file, budget, sink)) {
+                parsed = parser.parse();
+                sha256 = finish(digesting);
+                if (parsed) {
+                    try (CheckRules rules = new CheckRules(file, budget, sink)) {
+                        checks = parser.takeChecks(rules.apply(parser.checks()), storage);
+                    }
+                }
+            }
+            Properties result = new Properties(parsed, checks, storage, sha256);
+            handedOver = true;
+            return result;
+        } finally {
+            if (!handedOver) {
+                closeAll(checks, storage);
+            }
         }
     }
 
