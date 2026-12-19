@@ -64,8 +64,9 @@ class path entries) and sources read as UTF-8, and running the tests:
 - the module declarations: each module requires only the modules it is allowed to, uses and
   provides no services, is not open and opens no package, exports at most its `api` package, and
   holds only packages under its own name. There is one exception to the exports: the syntax module
-  also exports its small package `syntax.internal.accounting` (the readers' estimates and their
-  growing list) to the command-line module alone, whose read step accounts its lists the same way.
+  also exports its small package `syntax.internal.accounting` (the readers' estimates, their
+  growing list and the cut of names in messages) to the command-line module alone, whose read step
+  accounts its lists and quotes names the same way.
   Java exports whole packages, so that package holds nothing else; each module comes from the
   project of the same name.
   These rules concern module declarations; they do not detect reflection;

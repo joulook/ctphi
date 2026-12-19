@@ -206,7 +206,8 @@ class ModuleDependencyRulesTest {
 
     /**
      * Returns whether an export is the one exception: the accounting package of {@code syntax},
-     * which holds only the readers' estimates and their growing list, exported to {@code cli} alone.
+     * which holds only the readers' estimates, their growing list and the cut of names in messages,
+     * exported to {@code cli} alone.
      */
     private static boolean isReaderEstimatesExport(String module, ModuleDescriptor.Exports exports) {
         return module.equals(PREFIX + "syntax")

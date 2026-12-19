@@ -16,10 +16,15 @@
 
 package io.github.joulook.ctphi.syntax.internal;
 
+import io.github.joulook.ctphi.syntax.internal.accounting.MessageNames;
+
 /**
  * The diagnostic codes of model and property files and the text of their messages, in one table.
  * Each method returns the message of one code; the callers choose the position that the code
- * names. Names are quoted with single quotes; numbers are written in decimal.
+ * names. Names are quoted with single quotes; numbers are written in decimal. Every name taken
+ * from an input (a model, declaration, check, event, proposition, state or label element) is cut
+ * by {@link #name(String)} before it enters any text, so a message has a bounded length whatever
+ * the input; numbers, paths and fixed texts are never cut.
  */
 final class Messages {
 
@@ -100,6 +105,18 @@ final class Messages {
         return String.format("the file is not valid UTF-8: byte 0x%02X", value);
     }
 
+    /**
+     * Returns a name taken from an input as a message quotes it, cut by
+     * {@link MessageNames#cut(String)}. Every builder applies this to each name before it
+     * concatenates anything with it, so no text made for a message holds a whole long name.
+     *
+     * @param name the name as written in the input
+     * @return the name, or its cut form
+     */
+    static String name(String name) {
+        return MessageNames.cut(name);
+    }
+
     /** The most items a list in a message names. */
     static final int LIST_LIMIT = 5;
 
@@ -112,17 +129,21 @@ final class Messages {
      * @return the list
      */
     static String alternatives(String[] items) {
-        return list(items, " or ");
+        return list(items, " or ", false);
     }
 
-    private static String list(String[] items, String last) {
+    /**
+     * Writes a list of items; names are cut by {@link #name(String)} one at a time, before they are
+     * appended, and only the items that the list names are read.
+     */
+    private static String list(String[] items, String last, boolean names) {
         StringBuilder list = new StringBuilder();
         int named = Math.min(items.length, LIST_LIMIT);
         for (int i = 0; i < named; i++) {
             if (i > 0) {
                 list.append(i == items.length - 1 ? last : ", ");
             }
-            list.append(items[i]);
+            list.append(names ? name(items[i]) : items[i]);
         }
         if (items.length > named) {
             list.append(", and ").append(items.length - named).append(" more");
@@ -190,7 +211,7 @@ final class Messages {
      * @return the message
      */
     static String eventAndProposition(String name, String model) {
-        return "'" + name + "' is declared both as an event and as a proposition of dtg " + model;
+        return "'" + name(name) + "' is declared both as an event and as a proposition of dtg " + name(model);
     }
 
     /**
@@ -204,8 +225,8 @@ final class Messages {
      * @return the message
      */
     static String declaredTwice(String what, String name, String kind, String model, long firstLine) {
-        return what + " '" + name + "' is declared twice in " + kind + " " + model + " (first at line " + firstLine
-                + ")";
+        return what + " '" + name(name) + "' is declared twice in " + kind + " " + name(model) + " (first at line "
+                + firstLine + ")";
     }
 
     /**
@@ -218,7 +239,7 @@ final class Messages {
      * @return the message
      */
     static String undeclared(String what, String name, String kind, String model) {
-        return what + " '" + name + "' is not declared in " + kind + " " + model;
+        return what + " '" + name(name) + "' is not declared in " + kind + " " + name(model);
     }
 
     /**
@@ -230,7 +251,8 @@ final class Messages {
      * @return the message
      */
     static String declarationTwiceInFile(String name, String file, long firstLine) {
-        return "declaration '" + name + "' is declared twice in " + file + " (first at line " + firstLine + ")";
+        return "declaration '" + name(name) + "' is declared twice in " + file + " (first at line " + firstLine
+                + ")";
     }
 
 
@@ -242,7 +264,7 @@ final class Messages {
      * @return the message
      */
     static String checkTwice(String check, long firstLine) {
-        return "check '" + check + "' is declared twice (first at line " + firstLine + ")";
+        return "check '" + name(check) + "' is declared twice (first at line " + firstLine + ")";
     }
 
     /**
@@ -253,7 +275,7 @@ final class Messages {
      * @return the message
      */
     static String clauseEvents(String clause, String event) {
-        return clause + " needs two different events; found '" + event + "' twice";
+        return clause + " needs two different events; found '" + name(event) + "' twice";
     }
 
     /**
@@ -285,7 +307,7 @@ final class Messages {
      * @return the rule
      */
     static String countRule(String e, String f) {
-        return "only #" + e + " and #" + f + " may be compared here";
+        return "only #" + name(e) + " and #" + name(f) + " may be compared here";
     }
 
     /**
@@ -296,7 +318,7 @@ final class Messages {
      * @return the rule
      */
     static String freezeRule(String f) {
-        return "only #" + f + " may be compared with $x here";
+        return "only #" + name(f) + " may be compared with $x here";
     }
 
     /** The rule that {@code $x} occurs only in {@code left}. */
@@ -313,7 +335,7 @@ final class Messages {
      * @return the message
      */
     static String memberEvents(String member, String event) {
-        return member + " needs two different events; found '" + event + "' twice";
+        return member + " needs two different events; found '" + name(event) + "' twice";
     }
 
     /**
@@ -323,7 +345,7 @@ final class Messages {
      * @return the message
      */
     static String strongSyncRepeated(String event) {
-        return "strongsync needs at least two different events; '" + event + "' is given twice";
+        return "strongsync needs at least two different events; '" + name(event) + "' is given twice";
     }
 
     /**
@@ -388,7 +410,7 @@ final class Messages {
      * @return the message
      */
     static String optionTwice(String check, String option) {
-        return "check " + check + ": option '" + option + "' is given twice";
+        return "check " + name(check) + ": option '" + option + "' is given twice";
     }
 
     /**
@@ -400,7 +422,8 @@ final class Messages {
      * @return the message
      */
     static String budgetTwice(String check, String first, String second) {
-        return "check " + check + ": 'budget' for '" + first + "' and '" + second + "' is given twice";
+        return "check " + name(check) + ": 'budget' for '" + name(first) + "' and '" + name(second)
+                + "' is given twice";
     }
 
     /**
@@ -410,7 +433,7 @@ final class Messages {
      * @return the message
      */
     static String budgetPair(String check) {
-        return "check " + check + ": 'budget' needs two different events";
+        return "check " + name(check) + ": 'budget' needs two different events";
     }
 
     /**
@@ -421,7 +444,7 @@ final class Messages {
      * @return the message
      */
     static String needsLabelling(String check, String option) {
-        return "check " + check + ": '" + option + "' needs 'backend lbl' or 'backend both'";
+        return "check " + name(check) + ": '" + option + "' needs 'backend lbl' or 'backend both'";
     }
 
     /**
@@ -431,7 +454,7 @@ final class Messages {
      * @return the message
      */
     static String kleeneWithoutUnknowns(String check) {
-        return "check " + check + ": 'kleene' has no effect here: it needs 'budget', or 'reference strict' with"
+        return "check " + name(check) + ": 'kleene' has no effect here: it needs 'budget', or 'reference strict' with"
                 + " strongsync, repetition0, sporadic0 or periodic0";
     }
 
@@ -442,7 +465,7 @@ final class Messages {
      * @return the message
      */
     static String rawNamesOnlyForReactionLocal(String check) {
-        return "check " + check + ": 'names raw' applies only to reaction_local";
+        return "check " + name(check) + ": 'names raw' applies only to reaction_local";
     }
 
     /**
@@ -454,7 +477,7 @@ final class Messages {
      * @return the message
      */
     static String needsIdentityNames(String check, String member) {
-        return "check " + check + ": '" + member + "' needs 'names identity'; 'names raw' applies only to"
+        return "check " + name(check) + ": '" + member + "' needs 'names identity'; 'names raw' applies only to"
                 + " reaction_local";
     }
 
@@ -465,7 +488,7 @@ final class Messages {
      * @return the message
      */
     static String reactionLocalNeedsRawNames(String check) {
-        return "check " + check + ": reaction_local needs 'names raw'";
+        return "check " + name(check) + ": reaction_local needs 'names raw'";
     }
 
     /**
@@ -503,7 +526,7 @@ final class Messages {
      * @return the meaning
      */
     static String onlyWithout(String a, String b) {
-        return "it holds only on runs without '" + a + "' and '" + b + "'";
+        return "it holds only on runs without '" + name(a) + "' and '" + name(b) + "'";
     }
 
     /**
@@ -513,7 +536,7 @@ final class Messages {
      * @return the meaning
      */
     static String neverOccurs(String event) {
-        return "'" + event + "' must never occur";
+        return "'" + name(event) + "' must never occur";
     }
 
     /**
@@ -525,7 +548,7 @@ final class Messages {
      * @return the message
      */
     static String declarationInTwoFiles(String name, String first, String later) {
-        return "declaration '" + name + "' is declared in " + first + " and in " + later;
+        return "declaration '" + name(name) + "' is declared in " + first + " and in " + later;
     }
 
     /**
@@ -535,7 +558,7 @@ final class Messages {
      * @return the message
      */
     static String nameTheModel(String check) {
-        return "check " + check + ": name the model with 'on'";
+        return "check " + name(check) + ": name the model with 'on'";
     }
 
     /**
@@ -545,7 +568,7 @@ final class Messages {
      * @return the message
      */
     static String noModel(String check) {
-        return "check " + check + ": no model is given";
+        return "check " + name(check) + ": no model is given";
     }
 
     /**
@@ -557,7 +580,8 @@ final class Messages {
      * @return the message, naming at most {@value #LIST_LIMIT} models
      */
     static String noSuchModel(String check, String model, String[] models) {
-        return "check " + check + ": no model named '" + model + "' is given; the models are " + list(models, ", ");
+        return "check " + name(check) + ": no model named '" + name(model) + "' is given; the models are "
+                + list(models, ", ", true);
     }
 
     /**
@@ -570,7 +594,7 @@ final class Messages {
      * @return the message
      */
     static String notAnEvent(String check, String name, String kind, String model) {
-        return "check " + check + ": '" + name + "' is not an event of " + kind + " " + model;
+        return "check " + name(check) + ": '" + name(name) + "' is not an event of " + kind + " " + name(model);
     }
 
     /**
@@ -583,7 +607,8 @@ final class Messages {
      * @return the message
      */
     static String notAnEventOrProposition(String check, String name, String kind, String model) {
-        return "check " + check + ": '" + name + "' is not an event or proposition of " + kind + " " + model;
+        return "check " + name(check) + ": '" + name(name) + "' is not an event or proposition of " + kind + " "
+                + name(model);
     }
 
     /**
@@ -595,7 +620,8 @@ final class Messages {
      * @return the message
      */
     static String propositionNotEvent(String check, String name, String model) {
-        return "check " + check + ": '" + name + "' is a proposition of dtg " + model + ", not an event";
+        return "check " + name(check) + ": '" + name(name) + "' is a proposition of dtg " + name(model)
+                + ", not an event";
     }
 
     /**
@@ -607,7 +633,7 @@ final class Messages {
      * @return the message
      */
     static String denseNeedsNetwork(String check, String model, String kind) {
-        return "check " + check + ": 'time dense' needs a network; " + model + " is a " + kind;
+        return "check " + name(check) + ": 'time dense' needs a network; " + name(model) + " is a " + kind;
     }
 
     /**
@@ -620,7 +646,7 @@ final class Messages {
      * @return the message
      */
     static String causalNeedsRdtg(String check, String member, String model, String kind) {
-        return "check " + check + ": " + member + " needs an rdtg; " + model + " is a " + kind;
+        return "check " + name(check) + ": " + member + " needs an rdtg; " + name(model) + " is a " + kind;
     }
 
     /**
@@ -632,7 +658,7 @@ final class Messages {
      * @return the message
      */
     static String namesNeedsRdtg(String check, String model, String kind) {
-        return "check " + check + ": 'names' applies only to an rdtg; " + model + " is a " + kind;
+        return "check " + name(check) + ": 'names' applies only to an rdtg; " + name(model) + " is a " + kind;
     }
 
     /**

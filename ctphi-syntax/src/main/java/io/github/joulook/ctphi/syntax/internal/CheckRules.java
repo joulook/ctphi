@@ -562,13 +562,18 @@ final class CheckRules implements AutoCloseable {
         }
     }
 
-    /** Writes a comparison atom as in a message. */
+    /**
+     * Writes a comparison atom as in a message. Each event name is cut for the message before it
+     * is joined with the operator, so the text keeps the operator and both names whatever their
+     * lengths.
+     */
     private static String text(StateAtom atom) {
         if (atom instanceof StateAtom.CountComparison count) {
-            return "#" + count.left().text() + " " + count.comparison().symbol() + " #" + count.right().text();
+            return "#" + Messages.name(count.left().text()) + " " + count.comparison().symbol() + " #"
+                    + Messages.name(count.right().text());
         }
         StateAtom.FreezeComparison freeze = (StateAtom.FreezeComparison) atom;
-        return "#" + freeze.event().text() + " " + freeze.comparison().symbol() + " $x";
+        return "#" + Messages.name(freeze.event().text()) + " " + freeze.comparison().symbol() + " $x";
     }
 
     // ------------------------------------------------------------------ diagnostics

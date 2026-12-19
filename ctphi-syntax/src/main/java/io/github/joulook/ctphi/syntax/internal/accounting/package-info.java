@@ -15,9 +15,9 @@
  */
 
 /**
- * The accounting of the readers: the estimates of the bytes of what they keep and build, and the
- * list that grows by reserving its whole new capacity first. The package is exported to the
- * command-line module alone, whose read step accounts its own lists the same way; it is no part of
- * the public interface.
+ * The accounting of the readers: the estimates of the bytes of what they keep and build, the list
+ * that grows by reserving its whole new capacity first, and the cut that bounds the names a message
+ * quotes. The package is exported to the command-line module alone, whose read step accounts its
+ * own lists and quotes names the same way; it is no part of the public interface.
  */
 package io.github.joulook.ctphi.syntax.internal.accounting;

@@ -126,7 +126,10 @@ input was rejected. It is never the string `"null"`.
 `{"severity": "error"|"warning", "code": <string>, "file": <string>|null, "line": <number>|null,
 "column": <number>|null, "message": <string>}`. The code is `E` or `W` followed by one or more
 groups of a hyphen and upper-case letters or digits, for example `W-TG-COUNT`. Lines and columns
-count from 1, up to 2^31 - 1; a line is given only with a file, a column only with a line.
+count from 1, up to 2^31 - 1; a line is given only with a file, a column only with a line. A
+message quotes a name taken from an input with at most 32 code points: a longer name is cut after
+its first 32 code points, never inside a character, and followed by `...` (inside the quotes when
+the message quotes the name). Numbers and paths in a message are written whole.
 
 Three codes have a fixed meaning; other codes may appear.
 
@@ -493,3 +496,7 @@ can have written a report that a restriction refuses. The restrictions made so f
 
 - The paths of all inputs of a report are pairwise distinct (section 3, `inputs`); earlier drafts
   required this of the certificates only.
+- A name taken from an input and quoted in a diagnostic's message (a model, declaration, check,
+  event, proposition, state or label element, or a `--check` id) has at most 32 code points; a
+  longer name is written as its first 32 code points followed by `...` (section 3, Diagnostics).
+  Earlier drafts quoted names whole.

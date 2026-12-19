@@ -19,9 +19,10 @@
  * ({@code .ctp}) and Kronos timed-graph component files ({@code .tg}), together with their static
  * checks.
  *
- * <p>The small internal package of the readers' accounting (their estimates and their growing
- * list) is exported to the command-line module alone, for its read step; the command-line module
- * is compiled after this one, so the warning that it is not yet found is suppressed.
+ * <p>The small internal package of the readers' accounting (their estimates, their growing list
+ * and the cut of names in messages) is exported to the command-line module alone, for its read
+ * step; the command-line module is compiled after this one, so the warning that it is not yet
+ * found is suppressed.
  */
 @SuppressWarnings("module")
 module io.github.joulook.ctphi.syntax {
