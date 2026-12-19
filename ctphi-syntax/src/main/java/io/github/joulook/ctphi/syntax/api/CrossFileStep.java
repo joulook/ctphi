@@ -1,0 +1,120 @@
+/*
+ * Copyright 2026 The ctphi Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package io.github.joulook.ctphi.syntax.api;
+
+import io.github.joulook.ctphi.core.api.Budget;
+import io.github.joulook.ctphi.core.api.CheckDeclaration;
+import io.github.joulook.ctphi.core.api.DiagnosticSink;
+import io.github.joulook.ctphi.core.api.Interrupted;
+import io.github.joulook.ctphi.core.api.LimitExceeded;
+import io.github.joulook.ctphi.core.api.ModelDeclaration;
+import io.github.joulook.ctphi.core.api.Reservation;
+import io.github.joulook.ctphi.syntax.internal.CrossFileRules;
+import io.github.joulook.ctphi.syntax.internal.accounting.Estimates;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The static checks that need all inputs, run after every input file was read and parsed to its
+ * end, and never otherwise: a declaration name that an earlier model file also declares
+ * ({@code E-CTM-NAME-DUP}); the model of each check ({@code E-CTP-ON}); and, for each check whose
+ * model resolves to a dtg, the names it uses ({@code E-CTP-UNKNOWN-NAME},
+ * {@code E-CTP-NOT-EVENT}), {@code time dense} ({@code E-CTP-DENSE}), causal members
+ * ({@code E-CTP-CAUSAL}) and the option {@code names} ({@code E-CTP-OPTION}).
+ *
+ * <p>A check resolves to the earliest declaration of the name after its {@code on}, in
+ * command-line order and then file order; without {@code on}, to the only model given, where the
+ * models given are the distinct declaration names. A check whose model is a declaration this
+ * build does not read is not checked further.
+ */
+public final class CrossFileStep {
+
+    private CrossFileStep() {
+    }
+
+    /**
+     * Runs the step. Each diagnostic goes to the sink as it is found, with the file it names.
+     *
+     * @param models the results of reading the model files, in command-line order
+     * @param properties the result of reading the property file
+     * @param budget the budget, polled and charged; what the step reserves for itself is given
+     *     back whatever it throws
+     * @param sink where the diagnostics go
+     * @return what the step found per check, held by the caller
+     * @throws NullPointerException if an argument or an element of {@code models} is null
+     * @throws IllegalArgumentException if a file was not parsed to its end
+     * @throws IllegalStateException if a result is closed
+     * @throws LimitExceeded if a limit is reached
+     * @throws Interrupted if the budget is interrupted
+     */
+    public static CrossFileResult run(List<ModelFile> models, PropertyFile properties, Budget budget,
+            DiagnosticSink sink) {
+        if (models == null) {
+            throw new NullPointerException("models");
+        }
+        if (properties == null) {
+            throw new NullPointerException("properties");
+        }
+        if (budget == null) {
+            throw new NullPointerException("budget");
+        }
+        if (sink == null) {
+            throw new NullPointerException("sink");
+        }
+        for (int index = 0; index < models.size(); index++) {
+            ModelFile model = models.get(index);
+            if (model == null) {
+                throw new NullPointerException("models[" + index + "]");
+            }
+            requireUsable(model.parsed(), model.isClosed(), model.file());
+        }
+        requireUsable(properties.parsed(), properties.isClosed(), properties.file());
+        // The list of the files' declaration lists has a known size: reserved, then made; the
+        // inner lists are the results' own.
+        Reservation list = budget.reserve(Estimates.ARRAY_HEADER + Estimates.SLOT * models.size());
+        try {
+            List<List<ModelDeclaration>> declarations = new ArrayList<>(models.size());
+            for (ModelFile model : models) {
+                declarations.add(model.declarations());
+            }
+            List<CheckDeclaration> checks = properties.checks();
+            CrossFileRules.Outcome outcome = CrossFileRules.run(declarations, checks, budget, sink);
+            // The outcome's reservation stays owned here until the result that takes it exists.
+            CrossFileResult result = null;
+            try {
+                ModelReader.beforeConstruction();
+                result = new CrossFileResult(outcome.models(), outcome.errors(), outcome.storage());
+            } finally {
+                if (result == null) {
+                    outcome.storage().close();
+                }
+            }
+            return result;
+        } finally {
+            list.close();
+        }
+    }
+
+    private static void requireUsable(boolean parsed, boolean closed, String file) {
+        if (!parsed) {
+            throw new IllegalArgumentException(file + " was not parsed to its end");
+        }
+        if (closed) {
+            throw new IllegalStateException(file + " is closed");
+        }
+    }
+}

@@ -272,7 +272,7 @@ final class CheckRules implements AutoCloseable {
             }
             PropertyTerm term = formula.atom(node);
             boolean local = term instanceof Member.ReactionLocal;
-            if (raw && !local && isCausal(term)) {
+            if (raw && !local && CrossFileRules.isCausal(term)) {
                 error(term.position(), Messages.CTP_OPTION_CONTEXT,
                         Messages.needsIdentityNames(check, ((Member) term).keyword()));
             } else if (!raw && local && (firstLocal == null || before(term.position(), firstLocal))) {
@@ -282,18 +282,6 @@ final class CheckRules implements AutoCloseable {
         if (firstLocal != null) {
             error(firstLocal, Messages.CTP_OPTION_CONTEXT, Messages.reactionLocalNeedsRawNames(check));
         }
-    }
-
-    /**
-     * Returns whether a term is a causal member, which needs an rdtg.
-     *
-     * @param term the term
-     * @return whether it is causal
-     */
-    private static boolean isCausal(PropertyTerm term) {
-        return term instanceof Member.Ec || term instanceof Member.Reaction || term instanceof Member.Age
-                || term instanceof Member.Outsync || term instanceof Member.Insync
-                || term instanceof Member.ReactionLocal;
     }
 
     /**

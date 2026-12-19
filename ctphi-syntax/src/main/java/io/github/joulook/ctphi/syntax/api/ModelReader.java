@@ -32,8 +32,9 @@ import java.nio.file.Path;
 public final class ModelReader {
 
     /**
-     * A test hook called just before a reader result is constructed, so tests can make
-     * construction fail.
+     * A test hook, null in a read: run by the model reader and the property reader just before
+     * the result of a read is constructed, and by the cross-file step just before its result is
+     * constructed, so that a test can make the construction fail.
      */
     static volatile Runnable constructionHook;
 
