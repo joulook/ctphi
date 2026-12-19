@@ -170,6 +170,8 @@ public final class Budget {
     private final long memoryLimit;
     private final long deadline;
     private final LongSupplier clock;
+    /** The observer of memory requests; null except in tests of this package. */
+    private final MemoryRequests requests;
 
     private final AtomicLong states = new AtomicLong();
     private final AtomicLong memory = new AtomicLong();
@@ -190,6 +192,22 @@ public final class Budget {
      * @throws NullPointerException if {@code clock} is null
      */
     public Budget(long stateLimit, long memoryLimit, long deadline, LongSupplier clock) {
+        this(stateLimit, memoryLimit, deadline, clock, null);
+    }
+
+    /**
+     * Creates a budget whose memory requests are first shown to {@code requests}, which may fail
+     * any of them. Only tests in this package use it; no public type or method reaches it.
+     *
+     * @param stateLimit the largest total number of states, or {@link #NO_LIMIT}
+     * @param memoryLimit the largest accounted memory in bytes, or {@link #NO_LIMIT}
+     * @param deadline the last clock reading at which work may go on, or {@link #NO_LIMIT}
+     * @param clock the clock, for example {@code System::nanoTime}; monotonic and thread-safe
+     * @param requests the observer of memory requests, or null for none
+     * @throws IllegalArgumentException if a limit is negative
+     * @throws NullPointerException if {@code clock} is null
+     */
+    Budget(long stateLimit, long memoryLimit, long deadline, LongSupplier clock, MemoryRequests requests) {
         if (stateLimit < 0 || memoryLimit < 0) {
             throw new IllegalArgumentException("a limit is negative");
         }
@@ -200,6 +218,7 @@ public final class Budget {
         this.memoryLimit = memoryLimit;
         this.deadline = deadline;
         this.clock = clock;
+        this.requests = requests;
     }
 
     /**
@@ -340,7 +359,26 @@ public final class Budget {
      * @param bytes the number of bytes, not negative
      */
     void allocate(long bytes) {
+        if (requests != null) {
+            requests.request(bytes);
+        }
         claim(memory, bytes, memoryLimit, LimitExceeded.Kind.MEMORY);
+    }
+
+    /**
+     * An observer of the memory requests of a budget: every call of {@link #reserve} and of
+     * {@link Reservation#add}, zero amounts included, in order. Only tests in this package
+     * implement it.
+     */
+    interface MemoryRequests {
+
+        /**
+         * Observes one request before it is accounted. A request that this method fails with an
+         * exception is not accounted.
+         *
+         * @param bytes the number of bytes requested
+         */
+        void request(long bytes);
     }
 
     /**
