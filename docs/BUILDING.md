@@ -63,7 +63,11 @@ class path entries) and sources read as UTF-8, and running the tests:
   that file is checked: a missing or empty package description is not detected;
 - the module declarations: each module requires only the modules it is allowed to, uses and
   provides no services, is not open and opens no package, exports at most its `api` package, and
-  holds only packages under its own name; each module comes from the project of the same name.
+  holds only packages under its own name. There is one exception to the exports: the syntax module
+  also exports its small package `syntax.internal.accounting` (the readers' estimates and their
+  growing list) to the command-line module alone, whose read step accounts its lists the same way.
+  Java exports whole packages, so that package holds nothing else; each module comes from the
+  project of the same name.
   These rules concern module declarations; they do not detect reflection;
 - the runtime class path of every module holds only modules of this build;
 - the installed command: its `lib` directory holds exactly the ctphi module jars, and

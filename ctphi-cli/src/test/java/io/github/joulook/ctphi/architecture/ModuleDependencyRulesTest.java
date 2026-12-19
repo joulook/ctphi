@@ -47,7 +47,9 @@ import org.junit.jupiter.api.Test;
  *   <li>Every module may require {@code java.base} and the ctphi modules listed for it below, and
  *       nothing else.
  *   <li>No module uses or provides services, is open, or opens a package.
- *   <li>A module exports nothing or exactly its {@code api} package, to everyone.
+ *   <li>A module exports nothing or exactly its {@code api} package, to everyone; the one exception
+ *       is the internal package of {@code syntax}, exported to {@code cli} alone for the readers'
+ *       accounted estimates.
  * </ul>
  *
  * <p>So the independent checker ({@code replay}) declares no dependency on any checking back end
@@ -189,6 +191,9 @@ class ModuleDependencyRulesTest {
         for (ModuleDescriptor descriptor : modules.values()) {
             String api = descriptor.name() + ".api";
             for (ModuleDescriptor.Exports exports : descriptor.exports()) {
+                if (isReaderEstimatesExport(descriptor.name(), exports)) {
+                    continue;
+                }
                 if (!exports.source().equals(api)) {
                     violations.add(descriptor.name() + " exports " + exports.source());
                 } else if (exports.isQualified()) {
@@ -197,6 +202,16 @@ class ModuleDependencyRulesTest {
             }
         }
         assertEquals(List.of(), violations, "only the api package of a module may be exported");
+    }
+
+    /**
+     * Returns whether an export is the one exception: the accounting package of {@code syntax},
+     * which holds only the readers' estimates and their growing list, exported to {@code cli} alone.
+     */
+    private static boolean isReaderEstimatesExport(String module, ModuleDescriptor.Exports exports) {
+        return module.equals(PREFIX + "syntax")
+                && exports.source().equals(PREFIX + "syntax.internal.accounting")
+                && exports.isQualified() && exports.targets().equals(Set.of(PREFIX + "cli"));
     }
 
     private static String shortName(ModuleDescriptor descriptor) {
