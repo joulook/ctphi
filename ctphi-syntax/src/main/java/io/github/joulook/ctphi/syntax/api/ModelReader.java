@@ -38,7 +38,27 @@ public final class ModelReader {
      */
     static volatile Runnable constructionHook;
 
+    /**
+     * The most characters ({@link String#length()}) of the file label that a reader takes. The
+     * label is quoted whole in diagnostics, so this bounds the length of every message that names
+     * the file.
+     */
+    public static final int MAX_FILE_LABEL = 4096;
+
     private ModelReader() {
+    }
+
+    /**
+     * Refuses a file label longer than {@link #MAX_FILE_LABEL} characters.
+     *
+     * @param file the label, not null
+     * @throws IllegalArgumentException if the label is too long
+     */
+    static void checkLabel(String file) {
+        if (file.length() > MAX_FILE_LABEL) {
+            throw new IllegalArgumentException("the file label has " + file.length()
+                    + " characters; at most " + MAX_FILE_LABEL + " are allowed");
+        }
     }
 
     /** Runs the construction test hook, if a test set one. */
@@ -58,6 +78,8 @@ public final class ModelReader {
      * @param sink takes the diagnostics
      * @return the result, which the caller closes
      * @throws NullPointerException if {@code path}, {@code budget} or {@code sink} is null
+     * @throws IllegalArgumentException if the string form of {@code path} has more than
+     *     {@link #MAX_FILE_LABEL} characters; nothing is opened or read then
      * @throws IOException if the file cannot be opened or read
      * @throws Interrupted if the budget is interrupted
      * @throws LimitExceeded if a limit of the budget is reached, or the sink cannot keep a
@@ -85,11 +107,13 @@ public final class ModelReader {
      *
      * @param path the file
      * @param file the name of the file in diagnostics and in the result: the path as given on the
-     *     command line
+     *     command line; at most {@link #MAX_FILE_LABEL} characters
      * @param budget the budget of the read
      * @param sink takes the diagnostics
      * @return the declarations of the file, which the caller closes
      * @throws NullPointerException if an argument is null
+     * @throws IllegalArgumentException if {@code file} has more than {@link #MAX_FILE_LABEL}
+     *     characters; nothing is opened or read then
      * @throws IOException if the file cannot be opened or read
      * @throws Interrupted if the budget is interrupted
      * @throws LimitExceeded if a limit of the budget is reached, or the sink cannot keep a
@@ -108,6 +132,7 @@ public final class ModelReader {
         if (sink == null) {
             throw new NullPointerException("sink");
         }
+        checkLabel(file);
         return readCtm(Files.newInputStream(path), file, budget, sink);
     }
 
