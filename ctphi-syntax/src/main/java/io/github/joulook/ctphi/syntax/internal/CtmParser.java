@@ -100,7 +100,8 @@ final class CtmParser extends Parser {
      * @throws LimitExceeded if the deadline has passed or the buffers exceed the memory limit
      */
     CtmParser(InputStream input, String file, Budget budget, DiagnosticSink sink) {
-        super(input, file, budget, sink, Messages.CTM_ENCODING, Messages.CTM_SYNTAX, Messages.CTM_RESERVED);
+        super(input, file, budget, sink, Messages.CTM_ENCODING, Messages.CTM_SYNTAX, Messages.CTM_NUMBER,
+                Messages.CTM_RESERVED);
         Reservation storage = null;
         boolean made = false;
         try {
@@ -372,6 +373,7 @@ final class CtmParser extends Parser {
      */
     private Spelled pname() throws SyntaxError, IOException, EncodingError {
         if (kind() == TokenKind.LOCATION) {
+            checkDigits();
             String text = tokens.text();
             int at = text.indexOf('@');
             String digits = text.substring(at + 1);

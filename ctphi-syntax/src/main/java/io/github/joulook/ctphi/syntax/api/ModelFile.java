@@ -24,7 +24,8 @@ import java.util.List;
  * What the reading of one model file gives: its declarations in file order. Its diagnostics went
  * to the sink of the read.
  *
- * <p>If the file has a syntax or encoding error, it was not parsed and has no declaration.
+ * <p>If the file has a syntax error, a number with more than 1000 digits or an encoding error, it
+ * was not parsed and has no declaration.
  * Otherwise it has one declaration per declaration of the file: a {@code DtgDeclaration} for a
  * dtg without a fault of its own, an {@code InvalidDeclaration} for a dtg with one, and an
  * {@code UnavailableDeclaration} for a kind this build does not read.
@@ -44,7 +45,7 @@ public final class ModelFile implements Accounted {
      * Creates the result, which takes over the declarations and the reservation.
      *
      * @param file the path of the file, as given on the command line
-     * @param parsed whether the file was parsed without a syntax or encoding error
+     * @param parsed whether the file was parsed without a syntax, number or encoding error
      * @param declarations the declarations, in file order
      * @param storage the reservation that accounts the result and the list of declarations
      * @param sha256 the digest of all bytes of the file
@@ -68,7 +69,7 @@ public final class ModelFile implements Accounted {
     }
 
     /**
-     * Tells whether the file was parsed without a syntax or encoding error.
+     * Tells whether the file was parsed without a syntax, number or encoding error.
      *
      * @return whether it was parsed
      */

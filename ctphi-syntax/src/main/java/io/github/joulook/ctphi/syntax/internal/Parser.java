@@ -37,7 +37,8 @@ import java.util.function.Consumer;
  * <p>The diagnostics of reading (encoding, syntax, reserved words and unavailable declarations)
  * are final when found and go to the {@link #sink} at once. The static checks that run while the
  * file is parsed add theirs to {@link #checks}, which are given to the sink when the parsing
- * reaches the end of the file and dropped when a syntax or encoding error ends it.
+ * reaches the end of the file and dropped when a syntax error, a number that is too long or an
+ * encoding error ends it.
  *
  * <p>Nothing here recurses: the parsers built on it recurse only over the fixed structure of the
  * grammar, never over the nesting of the input.
@@ -72,6 +73,7 @@ abstract class Parser implements AutoCloseable {
 
     private final String encodingCode;
     private final String syntaxCode;
+    private final String numberCode;
     private final String reservedCode;
 
     /**
@@ -83,18 +85,20 @@ abstract class Parser implements AutoCloseable {
      * @param sink takes the diagnostics as they become final
      * @param encodingCode the code of encoding errors of this kind of file
      * @param syntaxCode the code of syntax errors of this kind of file
+     * @param numberCode the code of numbers that are too long in this kind of file
      * @param reservedCode the code of reserved words of this kind of file
      * @throws Interrupted if the budget is interrupted
      * @throws LimitExceeded if the deadline has passed or the buffers exceed the memory limit
      */
     Parser(InputStream input, String file, Budget budget, DiagnosticSink sink, String encodingCode,
-            String syntaxCode, String reservedCode) {
+            String syntaxCode, String numberCode, String reservedCode) {
         this.file = file;
         this.budget = budget;
         this.meter = budget.meter();
         this.sink = sink;
         this.encodingCode = encodingCode;
         this.syntaxCode = syntaxCode;
+        this.numberCode = numberCode;
         this.reservedCode = reservedCode;
         Tokenizer tokenizer = new Tokenizer(input, budget);
         boolean made = false;
@@ -285,12 +289,29 @@ abstract class Parser implements AutoCloseable {
     }
 
     /**
+     * Ends the file if the current number or location has more digits than a number may have.
+     * The parser calls it where the grammar has accepted the token, before the digits are
+     * converted or measured in any way.
+     *
+     * @throws SyntaxError the number error, at the token's first character, if the current token
+     *     has more than {@value Tokenizer#MAX_DIGITS} digits
+     */
+    final void checkDigits() throws SyntaxError {
+        long digits = tokens.digitCount();
+        if (digits > Tokenizer.MAX_DIGITS) {
+            throw SyntaxError.numberLength(here(), digits);
+        }
+    }
+
+    /**
      * Returns the value of the current number token without taking it: the digits, with a sign
-     * for a negative number, as an exact integer.
+     * for a negative number, as an exact integer. The number's length is checked first.
      *
      * @return the value
+     * @throws SyntaxError the number error if the number has more digits than a number may have
      */
-    final Ext numberValue() {
+    final Ext numberValue() throws SyntaxError {
+        checkDigits();
         String text = tokens.text();
         if (text.length() <= 18) {
             return Ext.of(Long.parseLong(text));
@@ -300,11 +321,12 @@ abstract class Parser implements AutoCloseable {
 
     /**
      * Parses the whole file. When the parsing reaches the end of the file, the diagnostics of the
-     * static checks found while parsing go to the sink. A syntax or encoding error ends the
-     * parsing: it goes to the sink, the diagnostics of the static checks are dropped, and the rest
-     * of the file is still read to its end.
+     * static checks found while parsing go to the sink. A syntax error, a number with more digits
+     * than a number may have, or an encoding error ends the parsing: it goes to the sink with the
+     * code of its kind, the diagnostics of the static checks are dropped, and the rest of the file
+     * is still read to its end.
      *
-     * @return whether the file was parsed without a syntax or encoding error
+     * @return whether the file was parsed without a syntax, number or encoding error
      * @throws IOException if the file cannot be read
      * @throws Interrupted if the budget is interrupted
      * @throws LimitExceeded if a limit of the budget is reached
@@ -317,7 +339,8 @@ abstract class Parser implements AutoCloseable {
             return true;
         } catch (SyntaxError error) {
             checks.close();
-            sink.report(error.position().error(syntaxCode, file, error.getMessage()));
+            String code = error.isNumberLength() ? numberCode : syntaxCode;
+            sink.report(error.position().error(code, file, error.getMessage()));
         } catch (EncodingError error) {
             checks.close();
             Position position = new Position(error.line(), error.column());
@@ -330,7 +353,8 @@ abstract class Parser implements AutoCloseable {
     /**
      * Parses the file from its first token, which is current, to its end.
      *
-     * @throws SyntaxError if the text is outside the grammar
+     * @throws SyntaxError if the text is outside the grammar, or a number has more digits than a
+     *     number may have
      * @throws IOException if the file cannot be read
      * @throws EncodingError if the file is not well-formed UTF-8
      */

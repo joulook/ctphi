@@ -108,7 +108,8 @@ final class CtpParser extends Parser {
      * @throws LimitExceeded if the deadline has passed or the buffers exceed the memory limit
      */
     CtpParser(InputStream input, String file, Budget budget, DiagnosticSink sink) {
-        super(input, file, budget, sink, Messages.CTP_ENCODING, Messages.CTP_SYNTAX, Messages.CTP_RESERVED);
+        super(input, file, budget, sink, Messages.CTP_ENCODING, Messages.CTP_SYNTAX, Messages.CTP_NUMBER,
+                Messages.CTP_RESERVED);
         Reservation storage = null;
         boolean made = false;
         try {
@@ -724,6 +725,7 @@ final class CtpParser extends Parser {
                 return new StateAtom.CountComparison(at, left, comparison, leaf());
             }
             if (kind() == TokenKind.LOCATION) {
+                checkDigits();
                 String text = tokens.text();
                 int sign = text.indexOf('@');
                 String digits = text.substring(sign + 1);
@@ -818,15 +820,22 @@ final class CtpParser extends Parser {
         return number();
     }
 
-    /** Takes the current number token as a literal, accounted as a leaf. */
-    private Literal number() throws IOException, EncodingError {
+    /**
+     * Takes the current number token as a literal, accounted as a leaf. The number's length is
+     * checked before its digits are measured or converted.
+     */
+    private Literal number() throws SyntaxError, IOException, EncodingError {
+        checkDigits();
         charge(Estimates.NUMBER_LEAF + bigValueBytes(tokens.text()));
         Literal literal = new Literal(numberValue(), here());
         next();
         return literal;
     }
 
-    /** Returns the estimate of the {@code BigInteger} of a written integer, 0 if it fits a {@code long}. */
+    /**
+     * Returns the estimate of the {@code BigInteger} of a written integer, 0 if it fits a
+     * {@code long}. The caller has checked the number's length, so the conversion here is bounded.
+     */
     private static long bigValueBytes(String digits) {
         if (digits.length() <= 18) {
             return 0;

@@ -27,6 +27,8 @@ final class Messages {
     static final String CTM_ENCODING = "E-CTM-ENCODING";
     /** Text of a model file outside its grammar. */
     static final String CTM_SYNTAX = "E-CTM-SYNTAX";
+    /** A number of a model file with more digits than a number may have. */
+    static final String CTM_NUMBER = "E-CTM-NUMBER";
     /** A reserved word where a model file requires a name. */
     static final String CTM_RESERVED = "E-CTM-RESERVED";
     /** An edge interval whose lower bound is above its upper bound. */
@@ -43,6 +45,8 @@ final class Messages {
     static final String CTP_ENCODING = "E-CTP-ENCODING";
     /** Text of a property file outside the grammar or the lexical rules. */
     static final String CTP_SYNTAX = "E-CTP-SYNTAX";
+    /** A number of a property file with more digits than a number may have. */
+    static final String CTP_NUMBER = "E-CTP-NUMBER";
     /** A reserved word where a property file requires a name. */
     static final String CTP_RESERVED = "E-CTP-RESERVED";
     /** A check name given twice in a property file. */
@@ -135,6 +139,16 @@ final class Messages {
      */
     static String syntax(String expected, String found) {
         return "expected " + expected + ", found " + found;
+    }
+
+    /**
+     * Returns the message of a number with more digits than a number may have.
+     *
+     * @param digits the number of digits of the number, every digit counted
+     * @return the message
+     */
+    static String numberLength(long digits) {
+        return "a number may have at most " + Tokenizer.MAX_DIGITS + " digits; this one has " + digits;
     }
 
     /**

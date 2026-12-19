@@ -19,8 +19,9 @@ package io.github.joulook.ctphi.syntax.internal;
 import io.github.joulook.ctphi.core.api.Position;
 
 /**
- * Text that is not in the syntax of the file, at a position. It ends the parsing of the file. It
- * carries no stack trace.
+ * Text that ends the parsing of the file, at a position: text that is not in the syntax of the
+ * file, or a number with more digits than a number may have. The parser reports the two with
+ * different codes. It carries no stack trace.
  */
 final class SyntaxError extends Exception {
 
@@ -28,15 +29,33 @@ final class SyntaxError extends Exception {
 
     /** Where the text is. */
     private final transient Position position;
+    /** Whether the error is a number that is too long, rather than text outside the grammar. */
+    private final boolean numberLength;
 
     /**
-     * Creates the error.
+     * Creates an error of text outside the grammar.
      *
      * @param position where the text is
      * @param message the message of the diagnostic
      * @throws NullPointerException if an argument is null
      */
     SyntaxError(Position position, String message) {
+        this(position, message, false);
+    }
+
+    /**
+     * Creates the error of a number with more digits than a number may have.
+     *
+     * @param position where the number begins
+     * @param digits the number of digits of the number
+     * @return the error
+     * @throws NullPointerException if {@code position} is null
+     */
+    static SyntaxError numberLength(Position position, long digits) {
+        return new SyntaxError(position, Messages.numberLength(digits), true);
+    }
+
+    private SyntaxError(Position position, String message, boolean numberLength) {
         super(message, null, false, false);
         if (position == null) {
             throw new NullPointerException("position");
@@ -45,6 +64,16 @@ final class SyntaxError extends Exception {
             throw new NullPointerException("message");
         }
         this.position = position;
+        this.numberLength = numberLength;
+    }
+
+    /**
+     * Tells whether the error is a number with more digits than a number may have.
+     *
+     * @return true for a number that is too long, false for text outside the grammar
+     */
+    boolean isNumberLength() {
+        return numberLength;
     }
 
     /**

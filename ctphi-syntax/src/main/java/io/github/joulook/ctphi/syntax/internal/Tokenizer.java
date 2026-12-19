@@ -58,6 +58,11 @@ import java.nio.charset.StandardCharsets;
  *       and underscores. A word before an {@code @} that begins no location is a token of its own.
  *   <li>A found text longer than {@value #FOUND_LENGTH} characters is cut to its first
  *       {@value #FOUND_LENGTH} characters, followed by {@code ...}.
+ *   <li>A number, a negative number and the number of a location keep at most their first
+ *       {@value #MAX_DIGITS} digits as text; the digits beyond are read and only counted, so the
+ *       text of a number never grows past that length. {@link #digitCount} gives the full count,
+ *       every digit included, leading zeros too. A parser that takes a number checks the count
+ *       before it converts the text.
  * </ul>
  *
  * <p>An invalid token ends the tokenizing, as an encoding error does: the tokenizer must not be
@@ -94,6 +99,9 @@ final class Tokenizer implements AutoCloseable {
     /** The longest word or number, in characters: the largest array the JVM allocates safely. */
     static final int MAX_LEXEME = Integer.MAX_VALUE - 8;
 
+    /** The most digits a number may have, and the most a number token keeps as text. */
+    static final int MAX_DIGITS = 1000;
+
     /** The longest found text kept whole, in characters. */
     static final int FOUND_LENGTH = 32;
 
@@ -116,6 +124,8 @@ final class Tokenizer implements AutoCloseable {
 
     private byte[] lexeme;
     private int lexemeLength;
+    /** The number of digits of the current number or location, all counted; 0 for other tokens. */
+    private long digitCount;
 
     private TokenKind kind;
     private long tokenLine;
@@ -183,6 +193,7 @@ final class Tokenizer implements AutoCloseable {
             skipByteOrderMark();
         }
         lexemeLength = 0;
+        digitCount = 0;
         if (pending != null) {
             tokenLine = pendingLine;
             tokenColumn = pendingColumn;
@@ -279,6 +290,19 @@ final class Tokenizer implements AutoCloseable {
      */
     int textLength() {
         return lexemeLength;
+    }
+
+    /**
+     * Returns the number of digits of the current number, negative number (the minus sign not
+     * counted) or location (the digits after its {@code @}), every digit counted. The text keeps
+     * only the first {@value #MAX_DIGITS} of them, so a caller checks this count before it
+     * converts the text.
+     *
+     * @return the number of digits; 0 for any other token
+     */
+    long digitCount() {
+        return kind == TokenKind.NUMBER || kind == TokenKind.NEGATIVE_NUMBER || kind == TokenKind.LOCATION
+                ? digitCount : 0;
     }
 
     /**
@@ -380,7 +404,7 @@ final class Tokenizer implements AutoCloseable {
         }
         append('-');
         if (isDigit(c)) {
-            return readDigits() ? TokenKind.NEGATIVE_NUMBER : malformedNumber();
+            return readDigits(0) ? TokenKind.NEGATIVE_NUMBER : malformedNumber();
         }
         readWord();
         if (lexemeEquals("-inf")) {
@@ -403,7 +427,7 @@ final class Tokenizer implements AutoCloseable {
     private TokenKind wordOrNumber(int c) throws IOException {
         if (isDigit(c)) {
             append(c);
-            return readDigits() ? TokenKind.NUMBER : malformedNumber();
+            return readDigits(1) ? TokenKind.NUMBER : malformedNumber();
         }
         if (isLetter(c)) {
             append(c);
@@ -415,7 +439,7 @@ final class Tokenizer implements AutoCloseable {
             long atLine = line;
             long atColumn = column;
             append(take());
-            if (isDigit(peek()) && readDigits()) {
+            if (isDigit(peek()) && readDigits(0)) {
                 return TokenKind.LOCATION;
             }
             readWord();
@@ -430,12 +454,20 @@ final class Tokenizer implements AutoCloseable {
 
     /**
      * Reads the digits of a number, to the first character that is not a digit; returns whether
-     * that character ends the number, that is, is not a letter or an underscore.
+     * that character ends the number, that is, is not a letter or an underscore. {@code taken}
+     * digits of the number are already in the text. The text keeps at most {@link #MAX_DIGITS}
+     * digits; all of them are counted in {@link #digitCount}.
      */
-    private boolean readDigits() throws IOException {
+    private boolean readDigits(int taken) throws IOException {
+        long count = taken;
         while (isDigit(peek())) {
-            append(take());
+            int digit = take();
+            if (count < MAX_DIGITS) {
+                append(digit);
+            }
+            count++;
         }
+        digitCount = count;
         return !isLetter(peek());
     }
 

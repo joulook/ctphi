@@ -59,8 +59,9 @@ public final class PropertyReader {
      * Reads one property file to its end and, if its parsing reaches the end, applies the static
      * checks that need this file only.
      *
-     * <p>Each diagnostic goes to the sink when it is found. A syntax or encoding error ends the
-     * parsing; the file then gives no check and is not checked. The reader keeps no diagnostic.
+     * <p>Each diagnostic goes to the sink when it is found. A syntax error, a number with more
+     * than 1000 digits or an encoding error ends the parsing; the file then gives no check and is
+     * not checked. The reader keeps no diagnostic.
      *
      * <p>The syntax trees and the sets of the static checks are accounted with the budget as they
      * are made, so a limit ends the read with an exception, after which nothing read stays

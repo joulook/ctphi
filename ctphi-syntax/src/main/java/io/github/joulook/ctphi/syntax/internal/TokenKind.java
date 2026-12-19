@@ -25,7 +25,11 @@ enum TokenKind {
 
     /** A word: a letter or underscore, then letters, digits and underscores. */
     WORD("a name"),
-    /** A natural number: one or more decimal digits, of any length. */
+    /**
+     * A natural number: one or more decimal digits. The token may have any number of digits; the
+     * tokenizer keeps at most {@value Tokenizer#MAX_DIGITS} of them and counts the rest, and a
+     * parser that takes a number with more digits ends the file with the number error.
+     */
     NUMBER("a number"),
     /** A negative integer: a minus sign directly followed by decimal digits. */
     NEGATIVE_NUMBER("a negative integer"),

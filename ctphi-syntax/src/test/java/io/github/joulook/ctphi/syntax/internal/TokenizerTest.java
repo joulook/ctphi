@@ -108,10 +108,10 @@ class TokenizerTest {
     }
 
     @Test
-    void numbersOfAnyLengthKeepTheirDigits() throws Exception {
-        String huge = "9".repeat(100_000);
-        assertEquals(List.of("1:1 NUMBER " + huge, "1:100002 NEGATIVE_NUMBER -" + huge, "1:200004 NUMBER 007",
-                "1:200008 NEGATIVE_NUMBER -0", "1:200010 END"), tokens(huge + " -" + huge + " 007 -0"));
+    void numbersUpToTheLimitKeepTheirDigits() throws Exception {
+        String huge = "9".repeat(Tokenizer.MAX_DIGITS);
+        assertEquals(List.of("1:1 NUMBER " + huge, "1:1002 NEGATIVE_NUMBER -" + huge, "1:2004 NUMBER 007",
+                "1:2008 NEGATIVE_NUMBER -0", "1:2010 END"), tokens(huge + " -" + huge + " 007 -0"));
         assertEquals(List.of("1:1 LOCATION comp@12", "1:9 LOCATION c_1@007", "1:16 END"), tokens("comp@12 c_1@007"));
         assertEquals(List.of("1:1 WORD comp", "1:5 INVALID '@'"), tokens("comp@ 12"));
         assertEquals(List.of("1:1 WORD Left", "1:6 INVALID '@'"), tokens("Left @ 0"));
@@ -430,6 +430,42 @@ class TokenizerTest {
         }
         assertEquals(200_000L * 10, count);
         assertEquals(0, budget.accountedMemory());
+    }
+
+    @Test
+    void aLongNumberKeepsItsFirstDigitsAndCountsTheRest() throws IOException, EncodingError {
+        String million = "9".repeat(1_000_000);
+        Budget budget = Budget.unlimited();
+        try (Tokenizer tokenizer = new Tokenizer(input("x " + million + " -0" + million + " L@" + million + " 7"),
+                budget)) {
+            assertEquals(TokenKind.WORD, tokenizer.advance());
+            assertEquals(0, tokenizer.digitCount());
+            assertEquals(TokenKind.NUMBER, tokenizer.advance());
+            assertEquals(1_000_000, tokenizer.digitCount());
+            assertEquals(Tokenizer.MAX_DIGITS, tokenizer.textLength());
+            assertEquals("'" + "9".repeat(Tokenizer.FOUND_LENGTH) + "...'", tokenizer.found());
+            // The kept text is accounted by the capacity of its buffer: 1024 characters for 1000.
+            assertTrue(budget.accountedMemory() <= Tokenizer.CHARACTER_BYTES * 1024,
+                    "accounted " + budget.accountedMemory());
+            assertEquals(TokenKind.NEGATIVE_NUMBER, tokenizer.advance());
+            assertEquals(1_000_001, tokenizer.digitCount());
+            assertEquals(1 + Tokenizer.MAX_DIGITS, tokenizer.textLength());
+            assertEquals(TokenKind.LOCATION, tokenizer.advance());
+            assertEquals(1_000_000, tokenizer.digitCount());
+            assertEquals(2 + Tokenizer.MAX_DIGITS, tokenizer.textLength());
+            assertTrue(budget.accountedMemory() <= Tokenizer.CHARACTER_BYTES * 1024,
+                    "accounted " + budget.accountedMemory());
+            assertEquals(TokenKind.NUMBER, tokenizer.advance());
+            assertEquals(1, tokenizer.digitCount());
+            assertEquals("7", tokenizer.text());
+        }
+        assertEquals(0, budget.accountedMemory());
+    }
+
+    @Test
+    void digitsBeyondTheLimitFollowedByALetterAreMalformed() throws IOException, EncodingError {
+        String digits = "1".repeat(Tokenizer.MAX_DIGITS + 1);
+        assertEquals(List.of("1:1 INVALID '" + "1".repeat(Tokenizer.FOUND_LENGTH) + "...'"), tokens(digits + "x"));
     }
 
     private static InputStream input(String text) {

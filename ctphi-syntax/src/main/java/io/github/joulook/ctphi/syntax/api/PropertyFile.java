@@ -24,8 +24,9 @@ import java.util.List;
  * What the reading of one property file gives: its checks in file order. Its diagnostics went to
  * the sink of the read.
  *
- * <p>If the file has a syntax or encoding error, it was not parsed and has no check. Otherwise it
- * has every check of the file, each with its syntax tree and whether it has an error of its own.
+ * <p>If the file has a syntax error, a number with more than 1000 digits or an encoding error, it
+ * was not parsed and has no check. Otherwise it has every check of the file, each with its syntax
+ * tree and whether it has an error of its own.
  *
  * <p>The result holds the accounted memory of its checks and of their list; its holder closes it,
  * which closes the checks.
@@ -42,7 +43,7 @@ public final class PropertyFile implements Accounted {
      * Creates the result, which takes over the checks and the reservation.
      *
      * @param file the path of the file, as given on the command line
-     * @param parsed whether the file was parsed without a syntax or encoding error
+     * @param parsed whether the file was parsed without a syntax, number or encoding error
      * @param checks the checks, in file order
      * @param storage the reservation that accounts the result and the list of checks
      * @param sha256 the digest of all bytes of the file
@@ -66,7 +67,7 @@ public final class PropertyFile implements Accounted {
     }
 
     /**
-     * Tells whether the file was parsed without a syntax or encoding error.
+     * Tells whether the file was parsed without a syntax, number or encoding error.
      *
      * @return whether it was parsed
      */

@@ -73,9 +73,9 @@ public final class ModelReader {
      * Reads one model file to its end and applies the static checks that need this file only.
      *
      * <p>Each diagnostic goes to the sink when it becomes final: one of reading at once, one of
-     * the static checks when the parsing reaches the end of the file. A syntax or encoding error
-     * ends the parsing; the static checks found until then are dropped, and the file gives no
-     * declaration. The reader keeps no diagnostic.
+     * the static checks when the parsing reaches the end of the file. A syntax error, a number
+     * with more than 1000 digits or an encoding error ends the parsing; the static checks found
+     * until then are dropped, and the file gives no declaration. The reader keeps no diagnostic.
      *
      * <p>The graphs, the names and the diagnostics not yet given are accounted with the budget as
      * they are read, and every state added to a graph is claimed from it, so a limit ends the read
