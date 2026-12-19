@@ -25,8 +25,8 @@
  */
 @SuppressWarnings("module")
 module io.github.joulook.ctphi.syntax {
-    requires io.github.joulook.ctphi.core;
+    requires transitive io.github.joulook.ctphi.core;
 
-    // The package io.github.joulook.ctphi.syntax.api is exported once it contains types.
+    exports io.github.joulook.ctphi.syntax.api;
     exports io.github.joulook.ctphi.syntax.internal.accounting to io.github.joulook.ctphi.cli;
 }

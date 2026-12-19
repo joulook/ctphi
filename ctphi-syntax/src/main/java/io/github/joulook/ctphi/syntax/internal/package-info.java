@@ -16,7 +16,9 @@
 
 /**
  * The reading of model and property files: a tokenizer that streams the bytes of a file, with
- * the line and column of every token. It reads the input once, keeps only the current token, and
- * accounts its buffers with the budget of the read.
+ * the line and column of every token, the parsers built on it, and the static checks of the files.
+ * A file is read once; the tokenizer keeps only the current token, and everything the reading
+ * keeps is accounted with the budget of the read. The codes and messages of the diagnostics are
+ * in one table.
  */
 package io.github.joulook.ctphi.syntax.internal;
