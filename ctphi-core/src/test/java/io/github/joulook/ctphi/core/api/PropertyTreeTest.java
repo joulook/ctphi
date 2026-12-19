@@ -36,6 +36,8 @@ import org.junit.jupiter.api.function.Executable;
  */
 class PropertyTreeTest {
 
+    /** The budget on which the formulas of these tests are built. */
+    private static final Budget FREE = Budget.unlimited();
     private static final Position P = new Position(1, 1);
     private static final Literal ZERO = lit(Ext.ZERO);
     private static final Literal ONE = lit(Ext.ONE);
@@ -46,7 +48,12 @@ class PropertyTreeTest {
     private static final Name B = n("b");
     private static final Interval J = new Interval.Bounded(P, MINUS_INF, false, ZERO, true);
     private static final Interval EMPTY = new Interval.Empty(P);
-    private static final BooleanFormula<StateAtom> TRUE = BooleanFormula.of(new StateAtom.Constant(P, true));
+    private static final BooleanFormula<StateAtom> TRUE = one(new StateAtom.Constant(P, true));
+
+    /** Returns the formula of one atom, on the free budget. */
+    private static <A extends Positioned> BooleanFormula<A> one(A atom) {
+        return BooleanFormula.of(atom, FREE.reserve(0), FREE.meter());
+    }
 
     private static Name n(String text) {
         return new Name(text, P);
@@ -63,6 +70,30 @@ class PropertyTreeTest {
     private static void iae(String start, Executable construction) {
         String message = assertThrows(IllegalArgumentException.class, construction).getMessage();
         assertTrue(message.startsWith(start), message);
+    }
+
+    @Test
+    void nodesWithEqualHashesAndListsOfDifferentSizesAreNotEqual() {
+        // Two event lists of sizes one and two with the same list hash, so that the stored hashes of
+        // the members collide and only the comparison of the lists tells them apart. The hash of a
+        // name grows by an odd step with the column of its position, so every value is reached.
+        Literal tolerance = ZERO;
+        Name y = new Name("b", new Position(1, 3));
+        Name z = new Name("c", new Position(1, 5));
+        int wanted = 31 * (31 + y.hashCode()) + z.hashCode() - 31;
+        Name base = new Name("a", new Position(1, 1));
+        int step = new Name("a", new Position(1, 2)).hashCode() - base.hashCode();
+        int inverse = step;
+        for (int i = 0; i < 5; i++) {
+            inverse *= 2 - step * inverse;
+        }
+        Name x = new Name("a", new Position(1, 1 + Integer.toUnsignedLong((wanted - base.hashCode()) * inverse)));
+        assertEquals(List.of(y, z).hashCode(), List.of(x).hashCode(), "the lists collide");
+        Member.StrongSync one = new Member.StrongSync(P, List.of(x), tolerance);
+        Member.StrongSync two = new Member.StrongSync(P, List.of(y, z), tolerance);
+        assertEquals(one.hashCode(), two.hashCode(), "the members collide");
+        assertNotEquals(one, two);
+        assertNotEquals(two, one);
     }
 
     @Test
@@ -254,7 +285,7 @@ class PropertyTreeTest {
 
     @Test
     void checksAndOptionsCheckTheirParts() {
-        BooleanFormula<PropertyTerm> formula = BooleanFormula.of(new Member.Se(P, n("e")));
+        BooleanFormula<PropertyTerm> formula = one(new Member.Se(P, n("e")));
         List<CheckOption> options = new ArrayList<>(List.of(new CheckOption.Time(P, CheckOption.Time.Mode.DENSE, P),
                 new CheckOption.Backend(P, CheckOption.Backend.Engine.BOTH),
                 new CheckOption.LabellingBudget(P, n("e"), n("f"), lit(Ext.of(4))), new CheckOption.Kleene(P),
@@ -267,7 +298,7 @@ class PropertyTreeTest {
         assertEquals(List.of("time", "backend", "budget", "kleene", "lms", "reference", "names", "time"),
                 check.options().stream().map(CheckOption::keyword).toList());
         assertEquals(new Check(P, n("c1"), Optional.of(n("D")), check.options(),
-                BooleanFormula.of(new Member.Se(P, n("e")))), check);
+                one(new Member.Se(P, n("e")))), check);
         npe("position", () -> new Check(null, null, null, null, null));
         npe("id", () -> new Check(P, null, null, null, null));
         npe("model", () -> new Check(P, A, null, null, null));
@@ -344,8 +375,8 @@ class PropertyTreeTest {
         assertNotEquals(new Member.Order(P, A, B), new Member.Ec(P, A, B), "equal components, other class");
         assertNotEquals(new Member.Order(P, A, B), null);
         assertNotEquals(new Member.StrongSync(P, List.of(A, B), ZERO), new Member.StrongSync(P, List.of(A), ZERO));
-        assertNotEquals(new Check(P, A, Optional.of(B), List.of(), BooleanFormula.of(new Member.Se(P, A))),
-                new Check(P, A, Optional.empty(), List.of(), BooleanFormula.of(new Member.Se(P, A))));
+        assertNotEquals(new Check(P, A, Optional.of(B), List.of(), one(new Member.Se(P, A))),
+                new Check(P, A, Optional.empty(), List.of(), one(new Member.Se(P, A))));
         assertEquals("Oblig[3:4, 3 children]", oblig.toString());
         assertEquals("Se[1:1, 1 child]", new Member.Se(P, A).toString());
         assertEquals("StrongSync[1:1, 3 children]", new Member.StrongSync(P, List.of(A, B), ZERO).toString());
@@ -355,17 +386,17 @@ class PropertyTreeTest {
 
     /** A check whose formula is a clause whose state formula holds {@code depth} negations. */
     private static Check deepCheck(int depth, long column) {
-        BooleanFormula.Builder<StateAtom> nots = new BooleanFormula.Builder<>();
+        BooleanFormula.Builder<StateAtom> nots = new BooleanFormula.Builder<>(FREE.reserve(0), FREE.meter());
         int node = nots.atom(new StateAtom.Proposition(new Name("p", new Position(2, column))));
         for (int i = 0; i < depth; i++) {
             node = nots.not(node, new Position(2, 1));
         }
-        Clause clause = new Clause.ClauseI(P, A, B, nots.build());
-        BooleanFormula.Builder<PropertyTerm> outer = new BooleanFormula.Builder<>();
+        Clause clause = new Clause.ClauseI(P, A, B, nots.build(FREE.reserve(0)));
+        BooleanFormula.Builder<PropertyTerm> outer = new BooleanFormula.Builder<>(FREE.reserve(0), FREE.meter());
         int leaf = outer.atom(clause);
         for (int i = 0; i < depth; i++) {
             leaf = outer.not(leaf, P);
         }
-        return new Check(P, n("c"), Optional.empty(), List.of(), outer.build());
+        return new Check(P, n("c"), Optional.empty(), List.of(), outer.build(FREE.reserve(0)));
     }
 }

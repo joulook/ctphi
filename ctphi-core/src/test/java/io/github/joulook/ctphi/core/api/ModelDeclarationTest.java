@@ -175,7 +175,8 @@ class ModelDeclarationTest {
         Budget budget = Budget.unlimited();
         Position at = new Position(1, 1);
         Check check = new Check(at, new Name("C", at), java.util.Optional.empty(), java.util.List.of(),
-                BooleanFormula.of(new Member.Order(at, new Name("a", at), new Name("b", at))));
+                BooleanFormula.of(new Member.Order(at, new Name("a", at), new Name("b", at)),
+                        Budget.unlimited().reserve(0), budget.meter()));
         Reservation storage = budget.reserve(100);
         CheckDeclaration declaration = new CheckDeclaration("p.ctp", check, true, storage);
         assertTrue(declaration.hasError());

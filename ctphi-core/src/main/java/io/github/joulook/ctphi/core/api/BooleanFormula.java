@@ -34,7 +34,8 @@ import java.util.Arrays;
  * conjunction or disjunction that of its left operand. Parentheses are not positions of nodes.
  *
  * <p>A formula keeps, per node, one byte, two {@code int}s and one reference, and one reference per
- * atom. It is not accounted with a {@link Budget}.
+ * atom. It holds no reservation of its own: {@link Builder#build} and {@link #of} charge its
+ * bytes to the reservation their caller gives them.
  *
  * @param <A> the type of the atoms, immutable and with value equality
  */
@@ -77,17 +78,45 @@ public final class BooleanFormula<A extends Positioned> {
     }
 
     /**
-     * Returns the formula that is one atom.
+     * Returns the formula that is one atom, accounted in {@code target} like a formula of
+     * {@link Builder#build}; the builder it uses is accounted until then in a reservation of its
+     * own on the same budget.
      *
      * @param <A> the type of the atoms
      * @param atom the atom
+     * @param target the reservation that takes the accounting of the formula
+     * @param meter the meter that counts the work
      * @return the formula
-     * @throws NullPointerException if {@code atom} is null
+     * @throws NullPointerException if an argument or the atom's position is null
+     * @throws LimitExceeded if the bytes exceed the memory limit or the deadline has passed
+     * @throws Interrupted if the budget is interrupted
      */
-    public static <A extends Positioned> BooleanFormula<A> of(A atom) {
-        Builder<A> builder = new Builder<>();
-        builder.atom(atom);
-        return builder.build();
+    public static <A extends Positioned> BooleanFormula<A> of(A atom, Reservation target, Budget.Meter meter) {
+        PropertyArgs.nonNull(atom, "atom");
+        PropertyArgs.nonNull(target, "target");
+        PropertyArgs.nonNull(meter, "meter");
+        target.budget().poll();
+        Reservation scratch = target.budget().reserve(0);
+        try {
+            Builder<A> builder = new Builder<>(scratch, meter);
+            builder.atom(atom);
+            return builder.build(target);
+        } finally {
+            scratch.close();
+        }
+    }
+
+    /**
+     * Returns the bytes a formula of {@code size} nodes and {@code atoms} atoms accounts: the
+     * object, 40, and its five arrays at exact length, each with a header of 16 (one byte per
+     * operator, two of 4 bytes per operand, 8 per atom and 8 per position, rounded up to 8).
+     */
+    private static long storageBytes(int size, int atoms) {
+        return 40 + roundUp8(16L + size) + 2 * roundUp8(16L + 4L * size) + 16 + 8L * atoms + 16 + 8L * size;
+    }
+
+    private static long roundUp8(long bytes) {
+        return (bytes + 7) & ~7L;
     }
 
     /**
@@ -217,6 +246,19 @@ public final class BooleanFormula<A extends Positioned> {
      * operator takes nodes added before it that no other operator has taken, so the nodes form a
      * tree, and {@link #build} makes the last node the root. A builder is confined to one thread.
      *
+     * <p>Memory: the builder accounts its arrays in a reservation that its caller gives it and
+     * owns: 18 bytes per node slot of capacity (the operator, two operands, the flag that an
+     * operator took the node, and its position), 8 per atom slot, and 96 for the headers of its
+     * six arrays. No array is made
+     * before its bytes are reserved. The arrays grow by doubling: the whole new capacity is
+     * reserved, the arrays are copied, and the old capacity is given back; if the growth fails, the
+     * new capacity is given back. {@link #build} reserves the formula in its target before the
+     * copy and gives the builder's bytes back to the caller's reservation after it.
+     *
+     * <p>Work, counted on the meter as array lengths: a growth of the node arrays 5 units per node
+     * copied and of the atom array its length; {@link #build} 9 per node and 2 per atom (the scan,
+     * the copies and the hash).
+     *
      * @param <A> the type of the atoms
      */
     public static final class Builder<A extends Positioned> {
@@ -224,18 +266,68 @@ public final class BooleanFormula<A extends Positioned> {
         /** The most nodes a formula can have. */
         public static final int MAX_NODES = Integer.MAX_VALUE - 8;
 
-        private byte[] operators = new byte[8];
-        private int[] first = new int[8];
-        private int[] second = new int[8];
-        private boolean[] taken = new boolean[8];
-        private Object[] atoms = new Object[4];
-        private Position[] positions = new Position[8];
+        /** The accounted bytes of one node slot: operator 1, operands 4 + 4, flag 1, position 8. */
+        private static final long NODE_SLOT_BYTES = 18;
+        /** The accounted bytes of one atom slot. */
+        private static final long ATOM_SLOT_BYTES = 8;
+        /** The headers of the six arrays. */
+        private static final long HEADER_BYTES = 96;
+        /** The node slots made at first. */
+        private static final int FIRST_NODES = 8;
+        /** The atom slots made at first. */
+        private static final int FIRST_ATOMS = 4;
+
+        private byte[] operators;
+        private int[] first;
+        private int[] second;
+        private boolean[] taken;
+        private Object[] atoms;
+        private Position[] positions;
         private int size;
         private int atomCount;
         private boolean built;
+        /** Accounts the arrays; the caller owns it. */
+        private final Reservation storage;
+        /** Counts the copies and the scans of the arrays. */
+        private final Budget.Meter meter;
 
-        /** Creates an empty builder. */
-        public Builder() {
+        /**
+         * Creates an empty builder: reserves its first capacities, 8 node slots and 4 atom slots
+         * with the headers of its arrays (272 bytes), in {@code storage}, and then makes them. The
+         * work is counted on {@code meter}, which polls as its units come due.
+         *
+         * @param storage the reservation that accounts the arrays; the caller owns and closes it
+         * @param meter the meter
+         * @throws NullPointerException if an argument is null
+         * @throws LimitExceeded if the deadline has passed or the first capacities exceed the memory
+         *     limit
+         * @throws Interrupted if the budget is interrupted
+         */
+        public Builder(Reservation storage, Budget.Meter meter) {
+            this.storage = PropertyArgs.nonNull(storage, "storage");
+            this.meter = PropertyArgs.nonNull(meter, "meter");
+            storage.budget().poll();
+            long bytes = bytes(FIRST_NODES, FIRST_ATOMS);
+            storage.add(bytes);
+            boolean made = false;
+            try {
+                operators = new byte[FIRST_NODES];
+                first = new int[FIRST_NODES];
+                second = new int[FIRST_NODES];
+                taken = new boolean[FIRST_NODES];
+                positions = new Position[FIRST_NODES];
+                atoms = new Object[FIRST_ATOMS];
+                made = true;
+            } finally {
+                if (!made) {
+                    storage.remove(bytes);
+                }
+            }
+        }
+
+        /** Returns the bytes the arrays account at the given capacities. */
+        private static long bytes(int nodeSlots, int atomSlots) {
+            return NODE_SLOT_BYTES * nodeSlots + ATOM_SLOT_BYTES * atomSlots + HEADER_BYTES;
         }
 
         /**
@@ -261,7 +353,19 @@ public final class BooleanFormula<A extends Positioned> {
             checkOpen();
             ensureRoom();
             if (atomCount == atoms.length) {
-                atoms = Arrays.copyOf(atoms, grown(atoms.length));
+                int capacity = grown(atoms.length);
+                storage.add(ATOM_SLOT_BYTES * capacity);
+                boolean grown = false;
+                try {
+                    meter.add(atoms.length);
+                    atoms = Arrays.copyOf(atoms, capacity);
+                    grown = true;
+                } finally {
+                    if (!grown) {
+                        storage.remove(ATOM_SLOT_BYTES * capacity);
+                    }
+                }
+                storage.remove(ATOM_SLOT_BYTES * atomCount);
             }
             int node = add(Operator.ATOM, atomCount, -1, position);
             atoms[atomCount++] = atom;
@@ -317,27 +421,47 @@ public final class BooleanFormula<A extends Positioned> {
         }
 
         /**
-         * Returns the formula whose root is the last node added. The builder cannot be used
-         * afterwards.
+         * Returns the formula whose root is the last node added, accounted in {@code target}: its
+         * bytes are reserved there before the copy, and the builder's are given back to its own
+         * reservation after it. The builder cannot be used afterwards.
          *
+         * @param target the reservation that takes the accounting of the formula
          * @return the formula
+         * @throws NullPointerException if {@code target} is null
          * @throws IllegalStateException if the formula is built, no node was added, or a node other
          *     than the last was taken by no operator
+         * @throws Interrupted if the budget is interrupted
+         * @throws LimitExceeded if the formula exceeds the memory limit or the deadline has passed
          */
-        public BooleanFormula<A> build() {
+        public BooleanFormula<A> build(Reservation target) {
+            PropertyArgs.nonNull(target, "target");
             checkOpen();
             if (size == 0) {
                 throw new IllegalStateException("a formula has at least one node");
             }
+            storage.budget().poll();
+            // The scan, then the four copies of the node arrays, the copy of the atoms and the
+            // hash of the copies.
+            meter.add(size);
             for (int node = 0; node < size - 1; node++) {
                 if (!taken[node]) {
                     throw new IllegalStateException("node " + node + " is not an operand of any operator");
                 }
             }
+            meter.add(8L * size + 2L * atomCount);
+            long bytes = storageBytes(size, atomCount);
+            target.add(bytes);
+            BooleanFormula<A> formula = null;
+            try {
+                formula = new BooleanFormula<>(Arrays.copyOf(operators, size), Arrays.copyOf(first, size),
+                        Arrays.copyOf(second, size), Arrays.copyOf(atoms, atomCount), Arrays.copyOf(positions, size));
+            } finally {
+                if (formula == null) {
+                    target.remove(bytes);
+                }
+            }
             built = true;
-            BooleanFormula<A> formula = new BooleanFormula<>(Arrays.copyOf(operators, size),
-                    Arrays.copyOf(first, size), Arrays.copyOf(second, size), Arrays.copyOf(atoms, atomCount),
-                    Arrays.copyOf(positions, size));
+            storage.remove(bytes(operators.length, atoms.length));
             operators = null;
             positions = null;
             first = null;
@@ -376,11 +500,27 @@ public final class BooleanFormula<A extends Positioned> {
             }
             if (size == operators.length) {
                 int capacity = grown(size);
-                operators = Arrays.copyOf(operators, capacity);
-                first = Arrays.copyOf(first, capacity);
-                second = Arrays.copyOf(second, capacity);
-                taken = Arrays.copyOf(taken, capacity);
-                positions = Arrays.copyOf(positions, capacity);
+                storage.add(NODE_SLOT_BYTES * capacity);
+                boolean grown = false;
+                try {
+                    meter.add(5L * size);
+                    byte[] newOperators = Arrays.copyOf(operators, capacity);
+                    int[] newFirst = Arrays.copyOf(first, capacity);
+                    int[] newSecond = Arrays.copyOf(second, capacity);
+                    boolean[] newTaken = Arrays.copyOf(taken, capacity);
+                    Position[] newPositions = Arrays.copyOf(positions, capacity);
+                    operators = newOperators;
+                    first = newFirst;
+                    second = newSecond;
+                    taken = newTaken;
+                    positions = newPositions;
+                    grown = true;
+                } finally {
+                    if (!grown) {
+                        storage.remove(NODE_SLOT_BYTES * capacity);
+                    }
+                }
+                storage.remove(NODE_SLOT_BYTES * size);
             }
         }
 

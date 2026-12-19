@@ -29,9 +29,11 @@ import java.util.function.LongSupplier;
  *
  * <p>The rules below govern the <em>computations</em>, the exported operations that use a budget:
  * the constructors of {@code DtgBuilder}, its insertions {@code proposition}, {@code addState},
- * {@code addEdge} and {@code addUnboundedEdge}, and its {@code build}; the methods of
- * {@code Graphs}; and the methods of {@code StateSet} that return a new set. They also govern the
- * storage that builders, graphs, sets of states and components keep. {@link Ext} and its
+ * {@code addEdge} and {@code addUnboundedEdge}, and its {@code build}; the constructor of
+ * {@code BooleanFormula.Builder}, its insertions and its {@code build}, and
+ * {@code BooleanFormula.of}; the methods of {@code Graphs}; and the methods of {@code StateSet}
+ * that return a new set. They also govern the storage that builders, graphs, formulas, sets of
+ * states and components keep. {@link Ext} and its
  * arithmetic are outside the budget, as are the temporaries of JDK arithmetic; their values are
  * small unless the input is.
  *
@@ -140,7 +142,8 @@ import java.util.function.LongSupplier;
  * closed {@link Accounted} input on entry with {@link IllegalStateException}; accessors and the
  * methods of {@link Object} do not check whether an object is closed, and other operations check
  * as each documents. A computation that throws returns nothing, gives back what it reserved
- * and leaves its inputs unchanged, with three qualifications for builders:
+ * and leaves its inputs unchanged, with three qualifications for the graph builder,
+ * {@code DtgBuilder}:
  *
  * <ul>
  *   <li>an insertion that throws an exception keeps the spare capacity it has grown;
@@ -149,6 +152,11 @@ import java.util.function.LongSupplier;
  *   <li>a {@code build} that throws closes the builder, except a {@code build} without an initial
  *       state, which changes nothing.
  * </ul>
+ *
+ * <p>The formula builder, {@code BooleanFormula.Builder}, owns no reservation: it borrows the one
+ * its caller gives it, and the caller closes that. Its insertions that throw keep the spare
+ * capacity they have grown; its {@code build} that throws gives back what it reserved in its
+ * target, changes nothing, and leaves the builder usable.
  *
  * <h2>Threads</h2>
  *
