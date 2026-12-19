@@ -53,9 +53,12 @@ import java.util.SplittableRandom;
  * <p><b>Accounted storage</b> while building: 24 bytes and 3 bits per edge of capacity, 4 bytes per
  * state of capacity, 8 bytes per endpoint beyond {@code long} of capacity and an estimate of each
  * such value, 4 bytes per entry of the label arrays and of the label hash table, 8 bytes per
- * proposition name of capacity and an estimate of each name, and an estimate of
- * {@value #PROPOSITION_ENTRY_BYTES} bytes per proposition for the map from names to numbers. The
- * estimates of values and names pass to the graph.
+ * proposition name of capacity and an estimate of each name, an estimate of
+ * {@value #PROPOSITION_ENTRY_BYTES} bytes per proposition for the map from names to numbers, and
+ * {@value #NAME_TABLE_ALLOWANCE_BYTES} bytes once for that map's tables, charged when the builder
+ * is created. The map is charged for tree bins and boxed numbers, since the names are chosen by
+ * the input and names with equal hashes are easy to write. The estimates of values and names pass
+ * to the graph; the map's charge is given back with the builder's storage.
  */
 public final class DtgBuilder implements Accounted {
 
@@ -64,8 +67,17 @@ public final class DtgBuilder implements Accounted {
     /** The longest label sorted by insertion sort; longer ones are sorted by heapsort. */
     static final int INSERTION_SORT_MAX = 128;
 
-    /** The estimated bytes of one entry of the map from proposition names to numbers. */
-    static final int PROPOSITION_ENTRY_BYTES = 64;
+    /**
+     * The estimated bytes of one entry of the map from proposition names to numbers: a tree-bin
+     * node (56), its boxed number (16) and its share of the tables while the map is resized (16).
+     */
+    static final int PROPOSITION_ENTRY_BYTES = 88;
+    /**
+     * The estimated bytes of the tables of the map from proposition names to numbers, charged once:
+     * the tables of 32 and 64 buckets that are alive together when a long bin doubles a small
+     * table, (32 + 64) * 4, and their two array headers.
+     */
+    static final int NAME_TABLE_ALLOWANCE_BYTES = 416;
     /** The largest length of the label hash table, a power of two. */
     static final int MAX_LABEL_SLOTS = 1 << 30;
     private static final int MIN_CAPACITY = 16;
@@ -121,7 +133,9 @@ public final class DtgBuilder implements Accounted {
      * @param budget the budget
      * @throws NullPointerException if {@code budget} is null
      * @throws Interrupted if the interrupt flag of the budget is set
-     * @throws LimitExceeded of kind {@link LimitExceeded.Kind#TIME} if the deadline has passed
+     * @throws LimitExceeded of kind {@link LimitExceeded.Kind#TIME} if the deadline has passed, or of
+     *     kind {@link LimitExceeded.Kind#MEMORY} if the allowance for the tables of the map from
+     *     names to numbers does not fit the budget
      */
     public DtgBuilder(Budget budget) {
         this(budget, 0, 0);
@@ -129,7 +143,8 @@ public final class DtgBuilder implements Accounted {
 
     /**
      * Creates a builder that accounts its states and storage with {@code budget}, and reserves
-     * room for the expected numbers of states and edges at once. More may be added.
+     * room for the expected numbers of states and edges at once. More may be added. The room
+     * includes the allowance for the tables of the map from names to numbers.
      *
      * @param budget the budget
      * @param expectedStates the expected number of states
@@ -152,6 +167,7 @@ public final class DtgBuilder implements Accounted {
         this.storage = budget.reserve(0);
         boolean constructed = false;
         try {
+            chargeNameMap(NAME_TABLE_ALLOWANCE_BYTES);
             if (expectedStates > 0) {
                 ensureStates(expectedStates);
             }
@@ -264,7 +280,7 @@ public final class DtgBuilder implements Accounted {
                 propositionNames = grown;
             }
             long nameBytes = Dtg.nameBytes(name);
-            storage.add(PROPOSITION_ENTRY_BYTES + nameBytes);
+            chargeNameMap(PROPOSITION_ENTRY_BYTES + nameBytes);
             estimates += nameBytes;
             propositionNames[propositionCount] = name;
             propositionNumbers.put(name, propositionCount);
@@ -987,5 +1003,13 @@ public final class DtgBuilder implements Accounted {
         if (closed) {
             throw new IllegalStateException("the builder is closed");
         }
+    }
+
+    /**
+     * Charges the map from proposition names to numbers: its table allowance once, then each
+     * entry with its name. Every charge of that map is made here, so that it has one site.
+     */
+    private void chargeNameMap(long bytes) {
+        storage.add(bytes);
     }
 }

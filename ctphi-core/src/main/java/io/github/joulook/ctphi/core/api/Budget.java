@@ -71,12 +71,13 @@ import java.util.function.LongSupplier;
  *       recoverable.
  *   <li><b>What is counted.</b> The payload of each array of the first rule: 1, 4 or 8 bytes per
  *       element, 8 per reference. An object of input-dependent size kept by reference (an endpoint
- *       beyond {@code long}, a proposition name, an entry of the map of names) is counted by an
- *       estimate, stated where it is used, that includes its headers and assumes compressed object
- *       pointers. Nothing else is counted: not other headers or objects of fixed size, not the
- *       arrays a caller passes in, not the text of exception messages, not the output of
- *       {@code toArray} and {@code toString}, and not the JVM's own memory. Accounted memory is
- *       therefore not a bound on the heap, which may need room beyond the memory limit.
+ *       beyond {@code long}, a proposition name, an entry of the map of names and, once per such
+ *       map, an allowance for its tables) is counted by an estimate, stated where it is used, that
+ *       includes its headers and assumes compressed object pointers. Nothing else is counted: not
+ *       other headers or objects of fixed size, not the arrays a caller passes in, not the text of
+ *       exception messages, not the output of {@code toArray} and {@code toString}, and not the
+ *       JVM's own memory. Accounted memory is therefore not a bound on the heap, which may need
+ *       room beyond the memory limit.
  * </ul>
  *
  * <p><b>Margin.</b> A measurement, not a guarantee: on JDK 17, each of four workloads was built
@@ -92,7 +93,9 @@ import java.util.function.LongSupplier;
  *     <tr><td>10<sup>7</sup> states, 3 edges per state</td><td>1.18</td><td>1.13</td></tr>
  *     <tr><td>a cycle of 10<sup>6</sup> edges with both endpoints beyond {@code long}</td>
  *         <td>0.98</td><td>1.00</td></tr>
- *     <tr><td>10<sup>6</sup> states, each with its own proposition of a 61-character name</td>
+ *     <tr><td>10<sup>6</sup> states, each with its own proposition of a 61-character name
+ *         (measured when an entry of the map of names was estimated at 64 bytes, with no
+ *         allowance for its tables)</td>
  *         <td>0.78</td><td>0.83</td></tr>
  *   </tbody>
  * </table>
