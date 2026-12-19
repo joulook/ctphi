@@ -63,6 +63,14 @@ import java.util.List;
  * from that seed through the constructors of the report model and written by both report writers,
  * one line each, as {@link RandomReports#jsonLines} describes.
  *
+ * <p>{@code readers}: reads one path of a {@code .ctm} or {@code .ctp} file per line and writes the
+ * canonical dump of what the readers make of each, as {@link ReaderDump} describes, each followed
+ * by a line {@code end}.
+ *
+ * <p>{@code groups}: reads one group of paths per line, separated by tabs, the model files and then
+ * one property file, and writes the diagnostics of the step across the files of each group, as
+ * {@link ReaderDump#group} describes, each group followed by a line {@code end}.
+ *
  * <p>A number is written in ASCII decimal digits without a sign or leading zeros. Input that is not
  * of this form, such as a malformed number, a second {@code label} line for one state or a line
  * outside a block, is refused with one line on standard error and exit status 1; a wrong command
@@ -98,14 +106,17 @@ public final class Testkit {
      * @return the exit status: 0, 1 for refused input, 2 for a wrong command line
      */
     static int run(String[] args, InputStream input, PrintStream output, PrintStream errors) {
-        if (args.length != 1 || !args[0].equals("graphs") && !args[0].equals("reports")) {
-            errors.println("usage: Testkit graphs|reports < input");
+        if (args.length != 1 || !List.of("graphs", "reports", "readers", "groups").contains(args[0])) {
+            errors.println("usage: Testkit graphs|reports|readers|groups < input");
             return 2;
         }
         BufferedReader in = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
         PrintStream out = new PrintStream(output, false, StandardCharsets.UTF_8);
         if (args[0].equals("reports")) {
             return reports(in, out, errors);
+        }
+        if (args[0].equals("readers") || args[0].equals("groups")) {
+            return readers(in, out, errors, args[0].equals("groups"));
         }
         int lineNumber = 0;
         try {
@@ -139,6 +150,37 @@ public final class Testkit {
             errors.println("testkit: line " + lineNumber + ": " + e.getMessage());
             return 1;
         }
+    }
+
+    /**
+     * Runs the {@code readers} command, one path per line, or the {@code groups} command, one group
+     * of paths per line separated by tabs; each dump is followed by {@code end}.
+     */
+    private static int readers(BufferedReader in, PrintStream out, PrintStream errors, boolean groups) {
+        try {
+            for (String line = in.readLine(); line != null; line = in.readLine()) {
+                if (line.isEmpty()) {
+                    continue;
+                }
+                List<String> lines = new ArrayList<>();
+                if (groups) {
+                    List<java.nio.file.Path> paths = new ArrayList<>();
+                    for (String path : line.split("\t")) {
+                        paths.add(java.nio.file.Path.of(path));
+                    }
+                    ReaderDump.group(paths, lines);
+                } else {
+                    ReaderDump.dump(java.nio.file.Path.of(line), lines);
+                }
+                lines.forEach(out::println);
+                out.println("end");
+            }
+        } catch (IOException | RuntimeException e) {
+            errors.println(e);
+            return 1;
+        }
+        out.flush();
+        return 0;
     }
 
     /** Runs the {@code reports} command. */
