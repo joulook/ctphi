@@ -101,7 +101,7 @@ of each. Each `ctphi-<name>` directory is a Java module named `io.github.joulook
 
 | Directory | Role |
 |---|---|
-| `ctphi-core` | exact arithmetic, model types, graph storage, diagnostics, resource budgets |
+| `ctphi-core` | exact arithmetic, model types, the syntax tree of properties, graph storage, diagnostics, resource budgets |
 | `ctphi-syntax` | readers and static checks for `.ctm`, `.ctp` and `.tg` files |
 | `ctphi-frontend` | the discrete timed graph of a network; the writer of composed models |
 | `ctphi-compile` | the property compiler |
