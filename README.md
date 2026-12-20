@@ -5,8 +5,10 @@ timed automata. It is written in Java 17 and has no runtime dependencies.
 
 > **Status: early development.** This version provides the project structure, the command-line
 > frame, and the first library parts: exact integers with infinities, discrete timed graphs, and
-> their divergence. The commands `check`, `compose` and `replay` are recognised but not implemented
-> yet; they exit with code 6 and the message "not implemented in this build".
+> their divergence. The library also reads model (`.ctm`) and property (`.ctp`) files and applies
+> their static checks; the commands that use these readers are not yet available. The commands
+> `check`, `compose` and `replay` are recognised but not implemented yet; they exit with code 6
+> and the message "not implemented in this build".
 
 ## Example
 
@@ -27,7 +29,8 @@ You need a JDK 17. Python 3.13 or later is needed only for the Python tests.
 ```
 
 See [docs/BUILDING.md](docs/BUILDING.md) for the other tasks, the checks, building without network
-access, and the layout of the modules.
+access, and the layout of the modules, and [docs/LIMITS.md](docs/LIMITS.md) for the limits on
+memory and on inputs.
 
 ## Exit codes
 

@@ -31,11 +31,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Tests how a repeated certificate is found on file systems that the test platform does not have:
+ * Tests how a repeated input is found on file systems that the test platform does not have:
  * without file keys, with keys for some names only, with equal keys in two file systems, and with
  * an identity check that fails. The paths are real files; only their identification is replaced.
  */
-class RepeatedCertificateIdentityTest {
+class RepeatedInputIdentityTest {
 
     @TempDir
     Path dir;
@@ -92,12 +92,12 @@ class RepeatedCertificateIdentityTest {
         Files.setLastModifiedTime(twin, time);
     }
 
-    private static Optional<String> refusal(List<Path> certificates, StartValidation.Identification identification) {
-        return StartValidation.repeatedCertificate(certificates, identification).map(StartValidation.Refusal::message);
+    private static Optional<String> refusal(List<Path> inputs, StartValidation.Identification identification) {
+        return StartValidation.repeatedInput(inputs, identification).map(StartValidation.Refusal::message);
     }
 
     private static String named(Path later, Path earlier) {
-        return "the certificate '" + later + "' is the certificate '" + earlier + "', given before";
+        return "the input '" + later + "' is the input '" + earlier + "', given before";
     }
 
     /** Two names of one file without keys are found by the identity check. */
@@ -156,7 +156,7 @@ class RepeatedCertificateIdentityTest {
     }
 
     /**
-     * Two certificates whose normalised absolute paths are equal but whose canonical forms differ,
+     * Two inputs whose normalised absolute paths are equal but whose canonical forms differ,
      * through a directory link followed by {@code ..}, name two files of equal size and time
      * without keys; the comparison fails, and the equal normalised paths alone refuse them.
      */

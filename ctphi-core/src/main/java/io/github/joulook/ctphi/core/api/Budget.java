@@ -29,9 +29,11 @@ import java.util.function.LongSupplier;
  *
  * <p>The rules below govern the <em>computations</em>, the exported operations that use a budget:
  * the constructors of {@code DtgBuilder}, its insertions {@code proposition}, {@code addState},
- * {@code addEdge} and {@code addUnboundedEdge}, and its {@code build}; the methods of
- * {@code Graphs}; and the methods of {@code StateSet} that return a new set. They also govern the
- * storage that builders, graphs, sets of states and components keep. {@link Ext} and its
+ * {@code addEdge} and {@code addUnboundedEdge}, and its {@code build}; the constructor of
+ * {@code BooleanFormula.Builder}, its insertions and its {@code build}, and
+ * {@code BooleanFormula.of}; the methods of {@code Graphs}; and the methods of {@code StateSet}
+ * that return a new set. They also govern the storage that builders, graphs, formulas, sets of
+ * states and components keep. {@link Ext} and its
  * arithmetic are outside the budget, as are the temporaries of JDK arithmetic; their values are
  * small unless the input is.
  *
@@ -71,12 +73,13 @@ import java.util.function.LongSupplier;
  *       recoverable.
  *   <li><b>What is counted.</b> The payload of each array of the first rule: 1, 4 or 8 bytes per
  *       element, 8 per reference. An object of input-dependent size kept by reference (an endpoint
- *       beyond {@code long}, a proposition name, an entry of the map of names) is counted by an
- *       estimate, stated where it is used, that includes its headers and assumes compressed object
- *       pointers. Nothing else is counted: not other headers or objects of fixed size, not the
- *       arrays a caller passes in, not the text of exception messages, not the output of
- *       {@code toArray} and {@code toString}, and not the JVM's own memory. Accounted memory is
- *       therefore not a bound on the heap, which may need room beyond the memory limit.
+ *       beyond {@code long}, a proposition name, an entry of the map of names and, once per such
+ *       map, an allowance for its tables) is counted by an estimate, stated where it is used, that
+ *       includes its headers and assumes compressed object pointers. Nothing else is counted: not
+ *       other headers or objects of fixed size, not the arrays a caller passes in, not the text of
+ *       exception messages, not the output of {@code toArray} and {@code toString}, and not the
+ *       JVM's own memory. Accounted memory is therefore not a bound on the heap, which may need
+ *       room beyond the memory limit.
  * </ul>
  *
  * <p><b>Margin.</b> A measurement, not a guarantee: on JDK 17, each of four workloads was built
@@ -92,7 +95,9 @@ import java.util.function.LongSupplier;
  *     <tr><td>10<sup>7</sup> states, 3 edges per state</td><td>1.18</td><td>1.13</td></tr>
  *     <tr><td>a cycle of 10<sup>6</sup> edges with both endpoints beyond {@code long}</td>
  *         <td>0.98</td><td>1.00</td></tr>
- *     <tr><td>10<sup>6</sup> states, each with its own proposition of a 61-character name</td>
+ *     <tr><td>10<sup>6</sup> states, each with its own proposition of a 61-character name
+ *         (measured when an entry of the map of names was estimated at 64 bytes, with no
+ *         allowance for its tables)</td>
  *         <td>0.78</td><td>0.83</td></tr>
  *   </tbody>
  * </table>
@@ -137,7 +142,8 @@ import java.util.function.LongSupplier;
  * closed {@link Accounted} input on entry with {@link IllegalStateException}; accessors and the
  * methods of {@link Object} do not check whether an object is closed, and other operations check
  * as each documents. A computation that throws returns nothing, gives back what it reserved
- * and leaves its inputs unchanged, with three qualifications for builders:
+ * and leaves its inputs unchanged, with three qualifications for the graph builder,
+ * {@code DtgBuilder}:
  *
  * <ul>
  *   <li>an insertion that throws an exception keeps the spare capacity it has grown;
@@ -146,6 +152,11 @@ import java.util.function.LongSupplier;
  *   <li>a {@code build} that throws closes the builder, except a {@code build} without an initial
  *       state, which changes nothing.
  * </ul>
+ *
+ * <p>The formula builder, {@code BooleanFormula.Builder}, owns no reservation: it borrows the one
+ * its caller gives it, and the caller closes that. Its insertions that throw keep the spare
+ * capacity they have grown; its {@code build} that throws gives back what it reserved in its
+ * target, changes nothing, and leaves the builder usable.
  *
  * <h2>Threads</h2>
  *
@@ -167,6 +178,8 @@ public final class Budget {
     private final long memoryLimit;
     private final long deadline;
     private final LongSupplier clock;
+    /** The observer of memory requests; null except in tests of this package. */
+    private final MemoryRequests requests;
 
     private final AtomicLong states = new AtomicLong();
     private final AtomicLong memory = new AtomicLong();
@@ -187,6 +200,22 @@ public final class Budget {
      * @throws NullPointerException if {@code clock} is null
      */
     public Budget(long stateLimit, long memoryLimit, long deadline, LongSupplier clock) {
+        this(stateLimit, memoryLimit, deadline, clock, null);
+    }
+
+    /**
+     * Creates a budget whose memory requests are first shown to {@code requests}, which may fail
+     * any of them. Only tests in this package use it; no public type or method reaches it.
+     *
+     * @param stateLimit the largest total number of states, or {@link #NO_LIMIT}
+     * @param memoryLimit the largest accounted memory in bytes, or {@link #NO_LIMIT}
+     * @param deadline the last clock reading at which work may go on, or {@link #NO_LIMIT}
+     * @param clock the clock, for example {@code System::nanoTime}; monotonic and thread-safe
+     * @param requests the observer of memory requests, or null for none
+     * @throws IllegalArgumentException if a limit is negative
+     * @throws NullPointerException if {@code clock} is null
+     */
+    Budget(long stateLimit, long memoryLimit, long deadline, LongSupplier clock, MemoryRequests requests) {
         if (stateLimit < 0 || memoryLimit < 0) {
             throw new IllegalArgumentException("a limit is negative");
         }
@@ -197,6 +226,7 @@ public final class Budget {
         this.memoryLimit = memoryLimit;
         this.deadline = deadline;
         this.clock = clock;
+        this.requests = requests;
     }
 
     /**
@@ -337,7 +367,26 @@ public final class Budget {
      * @param bytes the number of bytes, not negative
      */
     void allocate(long bytes) {
+        if (requests != null) {
+            requests.request(bytes);
+        }
         claim(memory, bytes, memoryLimit, LimitExceeded.Kind.MEMORY);
+    }
+
+    /**
+     * An observer of the memory requests of a budget: every call of {@link #reserve} and of
+     * {@link Reservation#add}, zero amounts included, in order. Only tests in this package
+     * implement it.
+     */
+    interface MemoryRequests {
+
+        /**
+         * Observes one request before it is accounted. A request that this method fails with an
+         * exception is not accounted.
+         *
+         * @param bytes the number of bytes requested
+         */
+        void request(long bytes);
     }
 
     /**

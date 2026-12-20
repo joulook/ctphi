@@ -287,13 +287,92 @@ class CommandStartTest {
         Path respelled = dir.resolve("x").resolve("..").resolve("c1.ctc");
         for (Path again : List.of(certificate, hardLink, symbolicLink, respelled)) {
             Outcome outcome = expect(ExitCode.USAGE_ERROR, "replay", p(model), p(property), p(certificate), p(again));
-            assertTrue(outcome.err().startsWith("ctphi: the certificate '" + again + "' is the certificate '"
+            assertTrue(outcome.err().startsWith("ctphi: the input '" + again + "' is the input '"
                     + certificate + "', given before\n"), outcome.err());
         }
         Path missing = dir.resolve("missing.ctc");
         expect(ExitCode.USAGE_ERROR, "replay", p(model), p(property), p(missing), p(missing));
         expect(ExitCode.TOOL_ERROR, "replay", p(model), p(property), p(certificate), p(copy));
         expect(ExitCode.TOOL_ERROR, "replay", p(model), p(property), p(certificate), p(missing));
+    }
+
+    /**
+     * One model file given twice, by the same path, another spelling, a hard link or a symbolic
+     * link with another name, is a usage error for every command, for {@code .tg} and for
+     * {@code .ctm} files; an existing output stays unchanged and nothing is created.
+     */
+    @Test
+    void modelFileGivenTwiceIsAUsageError() throws IOException {
+        Path component = Files.writeString(dir.resolve("a.tg"), "#states 1\n");
+        Path componentLink = Files.createSymbolicLink(dir.resolve("b.tg"), component);
+        Path componentHardLink = Files.createLink(dir.resolve("c.tg"), component);
+        Path modelLink = Files.createSymbolicLink(dir.resolve("other.ctm"), model);
+        before = snapshot();
+        Map<List<Path>, List<Path>> cases = new LinkedHashMap<>();
+        cases.put(List.of(component, component), List.of(component, component));
+        cases.put(List.of(component, componentLink), List.of(componentLink, component));
+        cases.put(List.of(componentHardLink, component), List.of(component, componentHardLink));
+        cases.put(List.of(model, model), List.of(model, model));
+        cases.put(List.of(model, dir.resolve("x").resolve("..").resolve("m.ctm")),
+                List.of(dir.resolve("x").resolve("..").resolve("m.ctm"), model));
+        cases.put(List.of(modelLink, model), List.of(model, modelLink));
+        for (Map.Entry<List<Path>, List<Path>> entry : cases.entrySet()) {
+            List<String> models = entry.getKey().stream().map(this::p).toList();
+            String message = "ctphi: the input '" + entry.getValue().get(0) + "' is the input '"
+                    + entry.getValue().get(1) + "', given before\n";
+            for (String command : List.of("check", "replay", "compose")) {
+                List<String> args = new ArrayList<>(List.of(command));
+                args.addAll(models);
+                if (!command.equals("compose")) {
+                    args.add(p(property));
+                }
+                if (command.equals("replay")) {
+                    args.add(p(certificate));
+                }
+                args.addAll(List.of("--output", command.equals("compose") ? p(dir.resolve("composed.ctm"))
+                        : p(existingOutput)));
+                Outcome outcome = expect(ExitCode.USAGE_ERROR, args.toArray(String[]::new));
+                assertTrue(outcome.err().startsWith(message), outcome.err());
+            }
+        }
+    }
+
+    /**
+     * The property file given twice is a usage error, as two property files are; so is one file
+     * given as two inputs of different kinds through a link, a model file and the property file or
+     * a certificate.
+     */
+    @Test
+    void oneFileGivenAsTwoInputsIsAUsageError() throws IOException {
+        Path propertyAsModel = Files.createSymbolicLink(dir.resolve("p-as-model.ctm"), property);
+        Path modelAsCertificate = Files.createLink(dir.resolve("m-as-certificate.ctc"), model);
+        Path certificateAsProperty = Files.createSymbolicLink(dir.resolve("c-as-property.ctp"), certificate);
+        before = snapshot();
+        expect(ExitCode.USAGE_ERROR, "check", p(model), p(property), p(property), "--output", p(existingOutput));
+        Outcome propertyTwice = expect(ExitCode.USAGE_ERROR, "check", p(propertyAsModel), p(property));
+        assertEquals("ctphi: the input '" + property + "' is the input '" + propertyAsModel + "', given before\n",
+                propertyTwice.err().lines().findFirst().orElseThrow() + "\n");
+        Outcome modelTwice = expect(ExitCode.USAGE_ERROR, "replay", p(model), p(property), p(modelAsCertificate));
+        assertTrue(modelTwice.err().startsWith("ctphi: the input '" + modelAsCertificate + "' is the input '"
+                + model + "', given before\n"), modelTwice.err());
+        Outcome certificateTwice = expect(ExitCode.USAGE_ERROR, "replay", p(model), p(certificateAsProperty),
+                p(certificate));
+        assertTrue(certificateTwice.err().startsWith("ctphi: the input '" + certificate + "' is the input '"
+                + certificateAsProperty + "', given before\n"), certificateTwice.err());
+    }
+
+    /**
+     * Two different model files with equal content are two inputs: the command goes on to its
+     * availability step, for {@code .tg} and for {@code .ctm} files.
+     */
+    @Test
+    void differentModelFilesWithEqualContentAreTwoInputs() throws IOException {
+        Path first = Files.writeString(dir.resolve("a.tg"), "#states 1\n");
+        Path second = Files.writeString(dir.resolve("b.tg"), "#states 1\n");
+        Path copy = Files.writeString(dir.resolve("copy.ctm"), Files.readString(model));
+        before = snapshot();
+        expect(ExitCode.TOOL_ERROR, "check", p(first), p(second), p(property), "--output", p(existingOutput));
+        expect(ExitCode.TOOL_ERROR, "check", p(model), p(copy), p(property), "--output", p(existingOutput));
     }
 
     /**
@@ -318,8 +397,8 @@ class CommandStartTest {
             List<String> args = new ArrayList<>(List.of("replay", p(model), p(property)));
             entry.getKey().forEach(path -> args.add(p(path)));
             Outcome outcome = expect(ExitCode.USAGE_ERROR, args.toArray(String[]::new));
-            assertTrue(outcome.err().startsWith("ctphi: the certificate '" + entry.getValue().get(0)
-                    + "' is the certificate '" + entry.getValue().get(1) + "', given before\n"), outcome.err());
+            assertTrue(outcome.err().startsWith("ctphi: the input '" + entry.getValue().get(0)
+                    + "' is the input '" + entry.getValue().get(1) + "', given before\n"), outcome.err());
         }
     }
 
@@ -351,11 +430,11 @@ class CommandStartTest {
         } finally {
             Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwxr-xr-x"));
         }
-        assertEquals("ctphi: the certificate '" + hidden + "' is the certificate '" + hidden + "', given before\n",
+        assertEquals("ctphi: the input '" + hidden + "' is the input '" + hidden + "', given before\n",
                 twice.err().lines().findFirst().orElseThrow() + "\n");
         assertEquals(ExitCode.USAGE_ERROR, twice.code());
         assertEquals(ExitCode.USAGE_ERROR, respelledTwice.code(), respelledTwice.err());
-        assertTrue(respelledTwice.err().startsWith("ctphi: the certificate '" + hidden + "' is the certificate '"
+        assertTrue(respelledTwice.err().startsWith("ctphi: the input '" + hidden + "' is the input '"
                 + respelled + "', given before\n"), respelledTwice.err());
         assertEquals(ExitCode.TOOL_ERROR, distinct.code(), distinct.err());
         assertEquals(ExitCode.USAGE_ERROR, inspectableFirst.code(), inspectableFirst.err());
@@ -378,13 +457,13 @@ class CommandStartTest {
         List<Path> inputs = new ArrayList<>(List.of(model, property));
         inputs.addAll(certificates);
         long start = System.nanoTime();
-        assertEquals(Optional.empty(), StartValidation.validate(inputs, certificates, null, null));
+        assertEquals(Optional.empty(), StartValidation.validate(inputs, null, null));
         Path link = Files.createLink(many.resolve("link.ctc"), certificates.get(17));
         certificates.add(link);
         inputs.add(link);
-        Optional<StartValidation.Refusal> refusal = StartValidation.validate(inputs, certificates, null, null);
+        Optional<StartValidation.Refusal> refusal = StartValidation.validate(inputs, null, null);
         long seconds = (System.nanoTime() - start) / 1_000_000_000L;
-        assertEquals("the certificate '" + link + "' is the certificate '" + certificates.get(17) + "', given before",
+        assertEquals("the input '" + link + "' is the input '" + certificates.get(17) + "', given before",
                 refusal.orElseThrow().message());
         assertTrue(seconds < 60, "two checks of 5,000 certificates took " + seconds + " s");
     }

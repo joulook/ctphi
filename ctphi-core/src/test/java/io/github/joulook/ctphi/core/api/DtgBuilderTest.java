@@ -465,12 +465,31 @@ class DtgBuilderTest {
 
     @Test
     void aStateRefusedForMemoryIsNotClaimed() {
-        Budget budget = new Budget(Budget.NO_LIMIT, 0, Budget.NO_LIMIT, () -> 0);
+        Budget budget = new Budget(Budget.NO_LIMIT, DtgBuilder.NAME_TABLE_ALLOWANCE_BYTES, Budget.NO_LIMIT, () -> 0);
         DtgBuilder builder = new DtgBuilder(budget);
-        assertThrows(LimitExceeded.class, () -> builder.addState());
+        LimitExceeded e = assertThrows(LimitExceeded.class, () -> builder.addState());
+        assertEquals(LimitExceeded.Kind.MEMORY, e.kind());
         assertEquals(0, budget.claimedStates());
         assertEquals(0, builder.stateCount());
         builder.close();
+    }
+
+    @Test
+    void aBuilderIsRefusedWhenTheAllowanceOfItsNameMapDoesNotFit() {
+        Budget budget = new Budget(Budget.NO_LIMIT, 415, Budget.NO_LIMIT, () -> 0);
+        LimitExceeded e = assertThrows(LimitExceeded.class, () -> new DtgBuilder(budget));
+        assertEquals(LimitExceeded.Kind.MEMORY, e.kind());
+        assertEquals(0, budget.accountedMemory());
+    }
+
+    @Test
+    void anEmptyBuilderAccountsTheAllowanceOfItsNameMap() {
+        assertEquals(416, DtgBuilder.NAME_TABLE_ALLOWANCE_BYTES);
+        Budget budget = new Budget(Budget.NO_LIMIT, 416, Budget.NO_LIMIT, () -> 0);
+        DtgBuilder builder = new DtgBuilder(budget);
+        assertEquals(416, budget.accountedMemory());
+        builder.close();
+        assertEquals(0, budget.accountedMemory());
     }
 
     @Test
@@ -758,8 +777,9 @@ class DtgBuilderTest {
         long limit = 0;
         while (true) {
             Budget budget = new Budget(Budget.NO_LIMIT, limit, Budget.NO_LIMIT, () -> 0);
-            DtgBuilder builder = new DtgBuilder(budget);
+            DtgBuilder builder = null;
             try {
+                builder = new DtgBuilder(budget);
                 Dtg graph = script(builder, 40, 300);
                 assertEquals(graph.accountedBytes(), budget.accountedMemory());
                 graph.close();
@@ -767,7 +787,9 @@ class DtgBuilderTest {
                 break;
             } catch (LimitExceeded e) {
                 assertEquals(LimitExceeded.Kind.MEMORY, e.kind());
-                builder.close();
+                if (builder != null) {
+                    builder.close();
+                }
                 assertEquals(0, budget.accountedMemory(), "after a failure at the limit " + limit);
             }
             limit++;

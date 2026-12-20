@@ -751,7 +751,22 @@ class ReportPipelineTest {
         Outcome outcome = SyntheticRuns.run(twice, ReportFormat.JSON, dir.resolve("r.json"),
                 new ByteArrayOutputStream(), FileOps.SYSTEM);
         assertEquals(OptionalInt.of(5), outcome.exit());
-        assertEquals("ctphi: the certificate 'certs/../certs/a.ctc' is the certificate 'certs/a.ctc', given before\n",
+        assertEquals("ctphi: the input 'certs/../certs/a.ctc' is the input 'certs/a.ctc', given before\n",
+                outcome.stderr());
+        assertEquals(List.of(), list(dir));
+    }
+
+    /** The pipeline refuses one model file given twice at its start, before anything is created. */
+    @Test
+    void modelFileGivenTwiceIsRefusedAtTheStart(@TempDir Path dir) throws IOException {
+        List<InputFile> inputs = SyntheticRuns.inputs("models/a.tg", "models/b.tg", "models/./a.tg", "props/p.ctp");
+        Scenario twice = new Scenario("twice", Report.Kind.CHECK, inputs, List.of(), false, (context, env) -> {
+            throw new AssertionError("the run does not start");
+        });
+        Outcome outcome = SyntheticRuns.run(twice, ReportFormat.TEXT, dir.resolve("r.txt"),
+                new ByteArrayOutputStream(), FileOps.SYSTEM);
+        assertEquals(OptionalInt.of(5), outcome.exit());
+        assertEquals("ctphi: the input 'models/./a.tg' is the input 'models/a.tg', given before\n",
                 outcome.stderr());
         assertEquals(List.of(), list(dir));
     }

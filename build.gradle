@@ -178,3 +178,17 @@ subprojects {
         }
     }
 }
+
+// Test fixtures of the core: a fault plan for memory accounting. They live in the core's own package,
+// so they reach its package-private hook; the tests run on the class path, where that package may span
+// the core's jar and its fixtures' jar. Only tests depend on them.
+project(':ctphi-core') {
+    apply plugin: 'java-test-fixtures'
+}
+['ctphi-syntax', 'ctphi-cli'].each { String name ->
+    project(":${name}") {
+        dependencies {
+            testImplementation testFixtures(project(':ctphi-core'))
+        }
+    }
+}

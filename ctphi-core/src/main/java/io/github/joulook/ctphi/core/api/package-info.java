@@ -15,7 +15,8 @@
  */
 
 /**
- * Public API of the core module: the value types, graph storage, diagnostics and resource budgets
+ * Public API of the core module: the value types, graph storage, the declarations of model files,
+ * the syntax tree of properties with the positions of its parts, diagnostics and resource budgets
  * shared by all other modules.
  */
 package io.github.joulook.ctphi.core.api;

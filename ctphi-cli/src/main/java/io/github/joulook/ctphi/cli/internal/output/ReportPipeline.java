@@ -20,7 +20,6 @@ import io.github.joulook.ctphi.cli.api.ExitCode;
 import io.github.joulook.ctphi.cli.internal.Diagnostics;
 import io.github.joulook.ctphi.cli.internal.report.ExitRule;
 import io.github.joulook.ctphi.cli.internal.report.InputFile;
-import io.github.joulook.ctphi.cli.internal.report.InputKind;
 import io.github.joulook.ctphi.cli.internal.report.Report;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.Interrupted;
@@ -138,19 +137,15 @@ public final class ReportPipeline {
 
     private static Optional<StartValidation.Refusal> validate(OutputSpec spec) {
         List<Path> inputs = new ArrayList<>();
-        List<Path> certificates = new ArrayList<>();
         try {
             for (InputFile input : spec.inputs()) {
                 inputs.add(Path.of(input.path()));
-                if (input.kind() == InputKind.CTC) {
-                    certificates.add(inputs.get(inputs.size() - 1));
-                }
             }
         } catch (InvalidPathException e) {
             return Optional.of(new StartValidation.Refusal(ExitCode.USAGE_ERROR,
                     "not a valid path: " + Diagnostics.quotePath(e.getInput())));
         }
-        return StartValidation.validate(inputs, certificates, spec.output(), spec.evidence());
+        return StartValidation.validate(inputs, spec.output(), spec.evidence());
     }
 
     /**

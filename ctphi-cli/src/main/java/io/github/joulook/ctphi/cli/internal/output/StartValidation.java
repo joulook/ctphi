@@ -34,8 +34,8 @@ import java.util.Optional;
 
 /**
  * The first step of a run's start: checks the output paths against each other and against every
- * input, and the certificate arguments against each other, from paths and file metadata only. It
- * creates, removes and reads nothing.
+ * input, and the inputs against each other, from paths and file metadata only. It creates, removes
+ * and reads nothing.
  *
  * <p>Paths are compared in a canonical form: the real path of the longest existing ancestor,
  * followed by the remaining names, normalised. Two existing files are also compared with
@@ -84,31 +84,26 @@ public final class StartValidation {
      * exists and is not a regular file; an {@code output} or {@code evidence} that is an input, by
      * canonical path or as the same file through a link; an {@code evidence} that exists and is not
      * a directory, or is a directory that is not empty; and an {@code output} inside
-     * {@code evidence}; and, for {@code replay}, two certificate arguments that are the same file,
-     * although two different files with equal content are two inputs. Whether two certificates are
-     * the same file is decided by the canonical form; then by equal file keys within one file
-     * system, which decide even where a comparison of the two would fail; then, where at least one
-     * of two existing certificates has no key, by the file system's comparison among existing
-     * certificates of equal size and modification time, a comparison that fails counting as
-     * different files unless the normalised absolute paths are equal. An output path or the
+     * {@code evidence}; and two input arguments that are the same file, whatever their kinds,
+     * although two different files with equal content are two inputs. Whether two inputs are the
+     * same file is decided by the canonical form; then by equal file keys within one file system,
+     * which decide even where a comparison of the two would fail; then, where at least one of two
+     * existing inputs has no key, by the file system's comparison among existing inputs of equal
+     * size and modification time, a comparison that fails counting as different files unless the
+     * normalised absolute paths are equal. An output path or the
      * evidence directory that cannot be inspected is an output failure: no alias can then be ruled
      * out. An input that cannot be inspected, for example because a directory on its path may not
      * be searched, is compared by its normalised absolute path only, and an input that does not
      * exist is no refusal either: reading such an input fails later, as a rejected input.
      *
      * @param inputs the input paths, in command-line order
-     * @param certificates the paths of the certificate arguments among {@code inputs}, in
-     *     command-line order; empty for a command other than {@code replay}
      * @param output the output file, or {@code null} for standard output
      * @param evidence the evidence directory, or {@code null} when none is given
      * @return the refusal, or empty if the paths are valid
-     * @throws NullPointerException if {@code inputs} or {@code certificates} is null, or holds a
-     *     null path
+     * @throws NullPointerException if {@code inputs} is null or holds a null path
      */
-    public static Optional<Refusal> validate(List<Path> inputs, List<Path> certificates, Path output,
-            Path evidence) {
-        Args.copy(inputs, "inputs");
-        Optional<Refusal> repeated = repeatedCertificate(Args.copy(certificates, "certificates"));
+    public static Optional<Refusal> validate(List<Path> inputs, Path output, Path evidence) {
+        Optional<Refusal> repeated = repeatedInput(Args.copy(inputs, "inputs"));
         if (repeated.isPresent()) {
             return repeated;
         }
@@ -177,7 +172,7 @@ public final class StartValidation {
     }
 
     /**
-     * How an existing certificate is identified beyond its canonical form. {@link #SYSTEM} asks the
+     * How an existing input is identified beyond its canonical form. {@link #SYSTEM} asks the
      * file system; a test may give file systems without file keys, or with equal keys in two file
      * systems, which the platform of the test does not have.
      */
@@ -244,60 +239,59 @@ public final class StartValidation {
     private record Alike(long size, FileTime modified) {
     }
 
-    /** The earlier existing certificates of one size and modification time. */
+    /** The earlier existing inputs of one size and modification time. */
     private static final class Candidates {
         private final List<Integer> all = new ArrayList<>();
         private final List<Integer> keyless = new ArrayList<>();
     }
 
     /**
-     * Finds the first certificate that is an earlier one, and names both, with the file system's
-     * own identification.
+     * Finds the first input that is an earlier one, and names both, with the file system's own
+     * identification.
      */
-    private static Optional<Refusal> repeatedCertificate(List<Path> certificates) {
-        return repeatedCertificate(certificates, Identification.SYSTEM);
+    private static Optional<Refusal> repeatedInput(List<Path> inputs) {
+        return repeatedInput(inputs, Identification.SYSTEM);
     }
 
     /**
-     * Finds the first certificate that is the same file as an earlier one, and names both. The
-     * evidence is taken in this order. A certificate that cannot be inspected is the same file as
-     * another exactly when their normalised absolute paths are equal. Otherwise two certificates
-     * are the same file when their canonical forms are equal. Two existing certificates with equal
-     * file keys in one file system are the same file, whatever a comparison of the two would
-     * return. Where at least one of two existing certificates has no file key, the file system's
-     * comparison decides among certificates of equal size and modification time, and a comparison
-     * that fails counts as different files unless the normalised absolute paths are equal.
+     * Finds the first input that is the same file as an earlier one, and names both. The evidence
+     * is taken in this order. An input that cannot be inspected is the same file as another
+     * exactly when their normalised absolute paths are equal. Otherwise two inputs are the same
+     * file when their canonical forms are equal. Two existing inputs with equal file keys in one
+     * file system are the same file, whatever a comparison of the two would return. Where at least
+     * one of two existing inputs has no file key, the file system's comparison decides among
+     * inputs of equal size and modification time, and a comparison that fails counts as different
+     * files unless the normalised absolute paths are equal.
      *
-     * <p>Each certificate is inspected in one pass: its canonical form and, if it exists, its
-     * identity. Hash maps keep the earliest certificate for each canonical form, each file key
-     * within its file system and each normalised path, and the existing certificates by size and
-     * modification time, which every name of one file shares. With file keys the work is
-     * linear in the number of certificates; a certificate without a key is compared with every
-     * earlier existing certificate of its size and modification time, and a certificate with a
-     * key with every earlier one without a key, so only certificates without keys can make the
-     * work grow faster than linearly. Per certificate, at most four map entries and two list
-     * elements are kept, which hold its canonical form, its normalised path, its file key and its
-     * size and modification time.
+     * <p>Each input is inspected in one pass: its canonical form and, if it exists, its identity.
+     * Hash maps keep the earliest input for each canonical form, each file key within its file
+     * system and each normalised path, and the existing inputs by size and modification time,
+     * which every name of one file shares. With file keys the work is linear in the number of
+     * inputs; an input without a key is compared with every earlier existing input of its size and
+     * modification time, and an input with a key with every earlier one without a key, so only
+     * inputs without keys can make the work grow faster than linearly. Per input, at most four map
+     * entries and two list elements are kept, which hold its canonical form, its normalised path,
+     * its file key and its size and modification time.
      *
-     * @param certificates the certificate paths, in command-line order
+     * @param inputs the input paths, in command-line order
      * @param identification how existing files are identified
-     * @return the refusal, or empty if no certificate repeats
+     * @return the refusal, or empty if no input repeats
      */
-    static Optional<Refusal> repeatedCertificate(List<Path> certificates, Identification identification) {
+    static Optional<Refusal> repeatedInput(List<Path> inputs, Identification identification) {
         Map<Path, Integer> byPath = new HashMap<>();
         Map<Path, Integer> uninspectableByPath = new HashMap<>();
         Map<Path, Integer> byCanonical = new HashMap<>();
         Map<ScopedKey, Integer> byKey = new HashMap<>();
         Map<Alike, Candidates> alike = new HashMap<>();
-        for (int i = 0; i < certificates.size(); i++) {
-            Path certificate = certificates.get(i);
-            Path normalised = certificate.toAbsolutePath().normalize();
+        for (int i = 0; i < inputs.size(); i++) {
+            Path input = inputs.get(i);
+            Path normalised = input.toAbsolutePath().normalize();
             int earlier = Integer.MAX_VALUE;
             Path canonical;
             BasicFileAttributes attributes;
             try {
-                canonical = canonical(certificate);
-                attributes = attributes(certificate);
+                canonical = canonical(input);
+                attributes = attributes(input);
             } catch (IOException e) {
                 canonical = null;
                 attributes = null;
@@ -310,17 +304,17 @@ public final class StartValidation {
                 earlier = Math.min(earlier, byCanonical.getOrDefault(canonical, Integer.MAX_VALUE));
                 byCanonical.putIfAbsent(canonical, i);
                 if (attributes != null) {
-                    Identity identity = identification.identity(certificate, attributes);
+                    Identity identity = identification.identity(input, attributes);
                     Candidates candidates = alike.computeIfAbsent(new Alike(identity.size(), identity.modified()),
                             key -> new Candidates());
                     if (identity.key() != null) {
                         ScopedKey key = new ScopedKey(identity.fileSystem(), identity.key());
                         earlier = Math.min(earlier, byKey.getOrDefault(key, Integer.MAX_VALUE));
                         byKey.putIfAbsent(key, i);
-                        earlier = Math.min(earlier, sameFileAmong(certificates, candidates.keyless, certificate,
+                        earlier = Math.min(earlier, sameFileAmong(inputs, candidates.keyless, input,
                                 normalised, identification));
                     } else {
-                        earlier = Math.min(earlier, sameFileAmong(certificates, candidates.all, certificate,
+                        earlier = Math.min(earlier, sameFileAmong(inputs, candidates.all, input,
                                 normalised, identification));
                         candidates.keyless.add(i);
                     }
@@ -329,24 +323,24 @@ public final class StartValidation {
             }
             byPath.putIfAbsent(normalised, i);
             if (earlier != Integer.MAX_VALUE) {
-                return usage("the certificate " + quote(certificate) + " is the certificate "
-                        + quote(certificates.get(earlier)) + ", given before");
+                return usage("the input " + quote(input) + " is the input " + quote(inputs.get(earlier))
+                        + ", given before");
             }
         }
         return Optional.empty();
     }
 
     /**
-     * Returns the earliest of {@code candidates} that is the same file as {@code certificate}, or
+     * Returns the earliest of {@code candidates} that is the same file as {@code input}, or
      * {@link Integer#MAX_VALUE} if there is none. A comparison that fails counts as the same file
      * only when the normalised absolute paths are equal.
      */
-    private static int sameFileAmong(List<Path> certificates, List<Integer> candidates, Path certificate,
+    private static int sameFileAmong(List<Path> inputs, List<Integer> candidates, Path input,
             Path normalised, Identification identification) {
         for (int candidate : candidates) {
-            Path other = certificates.get(candidate);
+            Path other = inputs.get(candidate);
             try {
-                if (identification.isSameFile(other, certificate)) {
+                if (identification.isSameFile(other, input)) {
                     return candidate;
                 }
             } catch (IOException e) {

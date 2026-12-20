@@ -18,10 +18,16 @@
  * Readers for the input languages of ctphi: model files ({@code .ctm}), property files
  * ({@code .ctp}) and Kronos timed-graph component files ({@code .tg}), together with their static
  * checks.
+ *
+ * <p>The small internal package of the readers' accounting (their estimates, their growing list
+ * and the cut of names in messages) is exported to the command-line module alone, for its read
+ * step; the command-line module is compiled after this one, so the warning that it is not yet
+ * found is suppressed.
  */
+@SuppressWarnings("module")
 module io.github.joulook.ctphi.syntax {
-    requires io.github.joulook.ctphi.core;
+    requires transitive io.github.joulook.ctphi.core;
 
-    // The package io.github.joulook.ctphi.syntax.api is exported once it contains types;
-    // internal packages are never exported.
+    exports io.github.joulook.ctphi.syntax.api;
+    exports io.github.joulook.ctphi.syntax.internal.accounting to io.github.joulook.ctphi.cli;
 }

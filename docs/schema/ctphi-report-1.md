@@ -114,8 +114,8 @@ A `check` report has `checks` and no `certificates`; a `replay` report has `cert
 Each element of `inputs` is
 `{"path": <string>, "kind": "tg"|"ctm"|"ctp"|"ctc", "sha256": <string>|null}`. The inputs are those
 of the command, in order: one or more model files, all `tg` or all `ctm`; then one property file,
-`ctp`; then, for `replay`, one or more certificates, `ctc`, with distinct paths (one file given
-twice is refused at the start), and for `check` none. The path is as
+`ctp`; then, for `replay`, one or more certificates, `ctc`, and for `check` none. No two inputs
+have one path: one file given as two inputs, whatever their kinds, is refused at the start. The path is as
 given on the command line, and not empty. `sha256` is 64 lower-case hexadecimal digits when the run read the
 complete bytes of the file, and `null` otherwise: the file was not read, or not completely, because
 the run was interrupted or limited first, it could not be read, or it was skipped after another
@@ -126,7 +126,10 @@ input was rejected. It is never the string `"null"`.
 `{"severity": "error"|"warning", "code": <string>, "file": <string>|null, "line": <number>|null,
 "column": <number>|null, "message": <string>}`. The code is `E` or `W` followed by one or more
 groups of a hyphen and upper-case letters or digits, for example `W-TG-COUNT`. Lines and columns
-count from 1, up to 2^31 - 1; a line is given only with a file, a column only with a line.
+count from 1, up to 2^31 - 1; a line is given only with a file, a column only with a line. A
+message quotes a name taken from an input with at most 32 code points: a longer name is cut after
+its first 32 code points, never inside a character, and followed by `...` (inside the quotes when
+the message quotes the name). Numbers and paths in a message are written whole.
 
 Three codes have a fixed meaning; other codes may appear.
 
@@ -473,7 +476,7 @@ reports that the Java writers produce from randomly generated valid report model
 |---|---|---|---|
 | P1 | started and not-evaluated records have exactly their members, with status LIMIT or INTERRUPTED; no `verdict:` line outside a completed block; operational certificate records have no reason; a started record with `time` or INTERRUPTED comes with no `stop`, and the records after it did not start and have its status and limit; otherwise records that did not start have the status and limit of `stop`; only records that did not start follow either ending; a started record lists no prechecks | `check-time-limit-in-second-check`, `check-interrupted-in-second-check`, `check-record-variants`, `check-limit-*-in-model`, `check-states-limit-between-checks`, `check-time-limit-between-checks`, `check-time-limit-after-last-check`, `check-interrupted-after-last-check`, `replay-states-limit-between-replays`, `replay-limit-in-model` | a verdict, clause or certificate added to a not-evaluated or started record; an operational status written as a verdict; a completed record after a stopped one; a started record after a not-evaluated one; a record that did not start whose status differs from the ending; a missing `stop`; a `stop` added to a run that ended inside a check; prechecks on a started record |
 | P2 | JSON parses as a whole and ends with `end` and the closing brace; text ends with the `status:` and `END` lines; `exit` is `null` exactly when `interrupted` is true; every line of the text form is read to its end | every fixture | the document cut one byte before the marker; the JSON cut after the marker's value; text after `caveats:    none` |
-| P3 | the inputs are those of the command, in order, and each path is not empty; the certificate paths are distinct; `sha256` is 64 lower-case hex digits or `null`; accepted inputs have every `sha256` and no error diagnostic; inputs that are not accepted have an error diagnostic or a `stop`; the model object has every member; a `null` model has only not-evaluated records or unstarted certificates, and with accepted inputs a `stop`; no model and no record while `inputsAccepted` is false | `check-interrupted-at-entry`, `check-unreadable-model`, `check-interrupted-while-reading`, `check-time-limit-while-reading`, `check-escaped-text` | the string `"null"` for a hash or model; a fabricated model object added to a report whose inputs were not accepted; a model while `inputsAccepted` is false; an error diagnostic or a `null` hash with accepted inputs; no input, or an empty path; inputs of the wrong kinds or order for the command, including a `check` header changed to `replay`; two certificate inputs with one path |
+| P3 | the inputs are those of the command, in order, and each path is not empty; the paths of all inputs are distinct; `sha256` is 64 lower-case hex digits or `null`; accepted inputs have every `sha256` and no error diagnostic; inputs that are not accepted have an error diagnostic or a `stop`; the model object has every member; a `null` model has only not-evaluated records or unstarted certificates, and with accepted inputs a `stop`; no model and no record while `inputsAccepted` is false | `check-interrupted-at-entry`, `check-unreadable-model`, `check-interrupted-while-reading`, `check-time-limit-while-reading`, `check-escaped-text` | the string `"null"` for a hash or model; a fabricated model object added to a report whose inputs were not accepted; a model while `inputsAccepted` is false; an error diagnostic or a `null` hash with accepted inputs; no input, or an empty path; inputs of the wrong kinds or order for the command, including a `check` header changed to `replay`; two certificate inputs with one path; two model inputs with one path |
 | P4 | `check` record ids equal the selection when `inputsAccepted` is true, and there are no records otherwise | `check-unknown-check-id`, `check-no-checks-selected`, every `check` fixture | a record dropped, repeated or reordered; records although `inputsAccepted` is false |
 | P5 | both forms are read into one canonical content and compared | every fixture pair; the generated reports | a text whose content differs from its JSON |
 | P6 | a `replay` report has `certificates` and no `checks`; outcomes are CONFIRMED, REJECTED with a reason, or operational; no HOLDS, FAILS or UNKNOWN as a status, outcome or verdict line (file names and other strings may contain these words); coverage is the given certificate list; each record names a later `.ctc` input than the record before it, with its digest, and a non-empty file, check and job | `replay-all-confirmed`, `replay-one-rejected`, `replay-unselected-check-not-mentioned`, `replay-interrupted-before-acceptance`, `replay-states-limit-between-replays`, `replay-limit-in-model` | a `checks` member; a HOLDS or FAILS outcome or verdict line; a replay that starts after a stopped one; a record naming no input, or with another digest; two records with one file name exchanged; an empty file, check or job |
@@ -484,6 +487,16 @@ reports that the Java writers produce from randomly generated valid report model
 
 ## 10. Versioning
 
-The schema id names this document and its checker. Any change to the rules or to the identifiers
-of section 7 that this version's checker would reject gets a new id, `ctphi-report-2`, with its own
-document and checker.
+The schema id names this document and its checker. From the first release of ctphi on, any change
+to the rules or to the identifiers of section 7 that this version's checker would reject gets a new
+id, `ctphi-report-2`, with its own document and checker.
+
+Before the first release, version 1 may be restricted without a new id, since no released producer
+can have written a report that a restriction refuses. The restrictions made so far:
+
+- The paths of all inputs of a report are pairwise distinct (section 3, `inputs`); earlier drafts
+  required this of the certificates only.
+- A name taken from an input and quoted in a diagnostic's message (a model, declaration, check,
+  event, proposition, state or label element, or a `--check` id) has at most 32 code points; a
+  longer name is written as its first 32 code points followed by `...` (section 3, Diagnostics).
+  Earlier drafts quoted names whole.

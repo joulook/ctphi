@@ -32,7 +32,9 @@ Layout:
 - `diff/`: the reference implementations, the random inputs and the driver of the adapter.
   `divergence.py` computes reachability, strongly connected components and divergent states from
   their definitions; `random_graphs.py` draws discrete timed graphs from fixed seeds;
-  `testkit.py` runs the adapter.
+  `testkit.py` runs the adapter. `input_reader.py` reads `.ctm` and `.ctp` files from the grammar and
+  the lexical rules into the canonical dump that the adapter's `readers` command also writes;
+  `random_inputs.py` draws such files from fixed seeds.
 - `schema/`: the checker of the report schema, written from
   [docs/schema/ctphi-report-1.md](../docs/schema/ctphi-report-1.md), whose identifier table it
   reads. It checks both forms of a report and that they carry the same content.

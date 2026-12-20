@@ -292,6 +292,13 @@ class RejectedVariantsTest(unittest.TestCase):
         self.assert_json_rejected(name, certificate_path_repeated)
         self.assert_text_rejected(name, 'input:      "certs/c2.1.ctc"', 'input:      "certs/HOLDS-FAILS.ctc"')
 
+        def model_path_repeated(report):
+            report["inputs"][1]["path"] = report["inputs"][0]["path"]
+        self.assertEqual(["tg", "tg"], [item["kind"] for item in
+                                        json.loads(read("check-network-invalid-init.json"))["inputs"][:2]])
+        self.assert_json_rejected("check-network-invalid-init", model_path_repeated)
+        self.assert_text_rejected("check-network-invalid-init", 'input:      "net/b.tg"', 'input:      "net/a.tg"')
+
     def test_malformed_hashes_and_models_are_rejected(self):
         def upper_hash(report):
             report["inputs"][0]["sha256"] = report["inputs"][0]["sha256"].upper()

@@ -335,7 +335,7 @@ class ReportModelGuardsTest {
 
     /**
      * The inputs are those of the command: model files of one kind, one property file, and for
-     * replay certificates with distinct paths.
+     * replay certificates; no two inputs have one path.
      */
     @Test
     void reportInputKindGuards() {
@@ -353,6 +353,9 @@ class ReportModelGuardsTest {
         iae(() -> input(Report.Kind.REPLAY, "m.ctm", "c.ctc", "p.ctp"));
         iae(() -> input(Report.Kind.REPLAY, "m.ctm", "p.ctp", "c.ctc", "m.ctm"));
         iae(() -> input(Report.Kind.REPLAY, "m.ctm", "p.ctp", "c.ctc", "d.ctc", "c.ctc"));
+        iae(() -> input(Report.Kind.CHECK, "m.ctm", "m.ctm", "p.ctp"));
+        iae(() -> input(Report.Kind.CHECK, "a.tg", "b.tg", "a.tg", "p.ctp"));
+        iae(() -> input(Report.Kind.REPLAY, "a.tg", "a.tg", "p.ctp", "c.ctc"));
         input(Report.Kind.REPLAY, "c.ctm", "c.ctp", "c.ctc");
     }
 

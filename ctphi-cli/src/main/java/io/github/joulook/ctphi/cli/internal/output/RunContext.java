@@ -40,9 +40,11 @@ import io.github.joulook.ctphi.core.api.LimitExceeded;
 import io.github.joulook.ctphi.core.api.Reservation;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -75,6 +77,17 @@ import java.util.Set;
  * {@link Interrupted}. The texts of the inputs, which come from the command line, are not counted.
  * The pipeline releases the reservation when the run ends.
  *
+ * <p>Order of the diagnostics: the report lists them by the position of their input on the
+ * command line, then by line, column, code and message, texts compared by code point; diagnostics
+ * without a file follow, in the order recorded. The context sorts them itself, in the running
+ * phase: {@link #reject}, {@link #acceptChecks} and {@link #acceptCertificates} first count the
+ * work of the sort on a new meter, which polls once, in one {@link Budget.Meter#add} of
+ * {@code D * ceil(log2 D) + D} units for {@code D} diagnostics, none for at most one, which may throw the time limit or {@link Interrupted} and then leaves the
+ * list as it was, and then sort it with a stable sort that neither polls nor reserves. If the
+ * running phase ends before that, {@link #report} sorts the diagnostics recorded so far in the same
+ * way, without counting. The storage of the sort, {@value #SORT_SLOT_BYTES} bytes per diagnostic, is
+ * reserved when each diagnostic is recorded.
+ *
  * <p>Used by the run's main thread only.
  */
 public final class RunContext {
@@ -87,6 +100,9 @@ public final class RunContext {
 
     /** The bytes reserved at acceptance for each selected check or certificate, besides its texts. */
     static final long ITEM_BYTES = 256;
+
+    /** The bytes reserved with each diagnostic for its slot in the storage of the sort. */
+    static final long SORT_SLOT_BYTES = 8;
 
     /** The evaluation of one check. */
     @FunctionalInterface
@@ -149,6 +165,10 @@ public final class RunContext {
     private final Reservation reservation;
     private final List<InputFile> inputs;
     private final List<Diagnostic> diagnostics = new ArrayList<>();
+    /** The position of each input path on the command line, from 0. */
+    private final Map<String, Integer> inputOrder = new HashMap<>();
+    /** Whether the diagnostics recorded so far are in the order of the report. */
+    private boolean sorted = true;
     private Phase phase = Phase.READING;
     private List<String> selectedChecks = List.of();
     private List<CertificateRef> selectedCertificates = List.of();
@@ -173,6 +193,9 @@ public final class RunContext {
         this.kind = kind;
         this.toolVersion = toolVersion;
         this.inputs = new ArrayList<>(inputs);
+        for (int index = inputs.size() - 1; index >= 0; index--) {
+            inputOrder.put(inputs.get(index).path(), index);
+        }
         this.budget = budget;
         this.reservation = budget.reserve(0);
     }
@@ -206,19 +229,35 @@ public final class RunContext {
     }
 
     /**
-     * Records a diagnostic about the inputs.
+     * Records a diagnostic about the inputs, reserving {@link #diagnosticBytes} for it.
      *
      * @param diagnostic the diagnostic
      * @throws NullPointerException if {@code diagnostic} is null
      * @throws IllegalStateException if the inputs were already accepted or rejected
-     * @throws LimitExceeded if the memory limit would be exceeded
+     * @throws LimitExceeded if the memory limit would be exceeded; nothing is then recorded
      */
     public void diagnostic(Diagnostic diagnostic) {
         Args.nonNull(diagnostic, "diagnostic");
         requirePhase(Phase.READING);
-        reservation.add(OBJECT_BYTES + text(diagnostic.code()) + text(diagnostic.message())
-                + (diagnostic.file() == null ? 0 : text(diagnostic.file())));
+        reservation.add(diagnosticBytes(diagnostic));
         diagnostics.add(diagnostic);
+        sorted = false;
+    }
+
+    /**
+     * Returns the bytes that {@link #diagnostic} reserves for one diagnostic: {@value #OBJECT_BYTES}
+     * for the object, the bytes of the text of its code, of its message and, when it names one, of
+     * its file, each {@value #OBJECT_BYTES} plus {@value #CHAR_BYTES} per character, and
+     * {@value #SORT_SLOT_BYTES} for its slot in the sort.
+     *
+     * @param diagnostic the diagnostic
+     * @return the bytes
+     * @throws NullPointerException if {@code diagnostic} is null
+     */
+    public static long diagnosticBytes(Diagnostic diagnostic) {
+        Args.nonNull(diagnostic, "diagnostic");
+        return OBJECT_BYTES + text(diagnostic.code()) + text(diagnostic.message())
+                + (diagnostic.file() == null ? 0 : text(diagnostic.file())) + SORT_SLOT_BYTES;
     }
 
     /**
@@ -227,12 +266,15 @@ public final class RunContext {
      *
      * @throws IllegalStateException if the inputs were already accepted or rejected, or no error
      *     diagnostic was recorded
+     * @throws LimitExceeded if the time limit is reached while the sort's work is counted
+     * @throws Interrupted if the run is interrupted
      */
     public void reject() {
         requirePhase(Phase.READING);
         if (!hasError()) {
             throw new IllegalStateException("a rejection states its error");
         }
+        chargeAndSort();
         phase = Phase.REJECTED;
     }
 
@@ -252,6 +294,7 @@ public final class RunContext {
         List<String> copy = Args.copy(selected, "selected");
         requireKind(Report.Kind.CHECK);
         requireAcceptable();
+        chargeAndSort();
         Budget.Meter meter = budget.meter();
         Set<String> ids = new HashSet<>();
         long bytes = 0;
@@ -282,6 +325,7 @@ public final class RunContext {
         List<CertificateRef> copy = Args.copy(selected, "selected");
         requireKind(Report.Kind.REPLAY);
         requireAcceptable();
+        chargeAndSort();
         Budget.Meter meter = budget.meter();
         long bytes = 0;
         for (CertificateRef certificate : copy) {
@@ -413,7 +457,7 @@ public final class RunContext {
     /**
      * Returns the report body after the running phase ended, and checks that it ended in one of the
      * three allowed ways. It neither polls nor reserves: the records it adds were reserved at
-     * acceptance. A limit or interrupt that came inside an evaluation is stated by that evaluation's
+     * acceptance, and the storage for sorting diagnostics not sorted yet as each was recorded. A limit or interrupt that came inside an evaluation is stated by that evaluation's
      * record; one that came outside every evaluation is stated as the report's stop.
      *
      * @param ended the limit or interrupt that ended the running phase, or null if the body returned
@@ -422,6 +466,7 @@ public final class RunContext {
      *     every selected check or certificate
      */
     Report report(RuntimeException ended) {
+        sortDiagnostics();
         OperationalStatus status = null;
         LimitExceeded.Kind limit = null;
         if (ended instanceof LimitExceeded exceeded) {
@@ -555,6 +600,95 @@ public final class RunContext {
             bytes += text(text);
         }
         return bytes;
+    }
+
+    /**
+     * Counts the work of sorting the diagnostics on a new meter of the budget, in one batch, and
+     * then sorts them. If the count throws, the list is unchanged.
+     */
+    private void chargeAndSort() {
+        budget.meter().add(sortUnits(diagnostics.size()));
+        sortDiagnostics();
+    }
+
+    /**
+     * Returns the units counted for sorting {@code count} diagnostics: 0 for at most one, otherwise
+     * {@code count * ceil(log2 count) + count}. The count is one poll, not a bound on the time of
+     * the sort.
+     *
+     * @param count the number of diagnostics
+     * @return the units
+     */
+    static long sortUnits(long count) {
+        if (count <= 1) {
+            return 0;
+        }
+        return count * (64 - Long.numberOfLeadingZeros(count - 1)) + count;
+    }
+
+    /**
+     * Returns a copy of the diagnostics recorded so far, in their present order: as recorded
+     * until the inputs are accepted or rejected, in report order after that. It shows when the
+     * sort takes place; the report itself does not depend on it. A test hook: no run calls it, and
+     * its copy is not accounted.
+     *
+     * @return the diagnostics
+     */
+    List<Diagnostic> recordedDiagnostics() {
+        return List.copyOf(diagnostics);
+    }
+
+    /** Sorts the diagnostics into the order of the report: stable, with no poll and no reservation. */
+    private void sortDiagnostics() {
+        if (!sorted) {
+            diagnostics.sort(this::compare);
+            sorted = true;
+        }
+    }
+
+    /** Compares two diagnostics in the order of the report; diagnostics without a file are equal. */
+    private int compare(Diagnostic left, Diagnostic right) {
+        if (left.file() == null || right.file() == null) {
+            return Boolean.compare(left.file() == null, right.file() == null);
+        }
+        int order = Integer.compare(inputOrder.getOrDefault(left.file(), inputs.size()),
+                inputOrder.getOrDefault(right.file(), inputs.size()));
+        if (order == 0) {
+            order = compareCodePoints(left.file(), right.file());
+        }
+        if (order == 0) {
+            order = Integer.compare(left.line(), right.line());
+        }
+        if (order == 0) {
+            order = Integer.compare(left.column(), right.column());
+        }
+        if (order == 0) {
+            order = compareCodePoints(left.code(), right.code());
+        }
+        return order != 0 ? order : compareCodePoints(left.message(), right.message());
+    }
+
+    /**
+     * Compares two texts by their code points, which for texts outside the basic multilingual
+     * plane differs from {@link String#compareTo}.
+     *
+     * @param left a text
+     * @param right a text
+     * @return the comparison
+     */
+    static int compareCodePoints(String left, String right) {
+        int i = 0;
+        int j = 0;
+        while (i < left.length() && j < right.length()) {
+            int a = left.codePointAt(i);
+            int b = right.codePointAt(j);
+            if (a != b) {
+                return Integer.compare(a, b);
+            }
+            i += Character.charCount(a);
+            j += Character.charCount(b);
+        }
+        return Boolean.compare(i < left.length(), j < right.length());
     }
 
     private boolean hasError() {
