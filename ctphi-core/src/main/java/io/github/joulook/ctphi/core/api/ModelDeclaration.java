@@ -16,10 +16,12 @@
 package io.github.joulook.ctphi.core.api;
 
 /**
- * One declaration of a model file: its kind, its name at its position, and the file that declares
- * it. A declaration holds accounted memory, which {@link #close} gives back.
+ * One declaration of a model: its kind, its name at its position, and the file that declares it, or
+ * the first of them for a network whose automata each have a file. A declaration holds accounted
+ * memory, which {@link #close} gives back.
  */
-public sealed interface ModelDeclaration extends Accounted permits DtgDeclaration, InvalidDeclaration, UnavailableDeclaration {
+public sealed interface ModelDeclaration extends Accounted
+        permits DtgDeclaration, InvalidDeclaration, NetworkDeclaration, UnavailableDeclaration {
 
     /** The kinds of declaration of a model file. */
     enum Kind {
