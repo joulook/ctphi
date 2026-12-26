@@ -1,0 +1,38 @@
+#locs 5
+#trans 9
+#clocks 3 X3 Y3 Z3
+#sync GETDATA2
+
+loc: 0
+prop: START3
+invar: X3 <= 4
+trans:
+X3 = 4 => TAU_C_1 ; RESET{ Y3 X3 } ; goto 1
+TRUE => GETDATA2 ; ; goto 0
+
+loc: 1
+prop: TRIGGERED3
+invar: Y3 <= 0
+trans:
+TRUE => TAU_C_2 ; RESET{ Y3 } ; goto 2
+TRUE => GETDATA2 ; ; goto 1
+
+loc: 2
+prop: PROCESSING3
+invar: Y3 <= 0
+trans:
+TRUE => TAU_C_3 ; RESET{ Z3 } ; goto 3
+TRUE => GETDATA2 ; ; goto 2
+
+loc: 3
+prop: OUTPUT3
+invar: Z3 <= 0
+trans:
+TRUE => TAU_C_4 ; RESET{ Z3 } ; goto 4 
+TRUE => GETDATA2 ; ; goto 3
+
+loc: 4
+prop: S3
+invar: Z3 <= 0
+trans:
+TRUE => TAU_C_5 ; RESET{ } ; goto 0 

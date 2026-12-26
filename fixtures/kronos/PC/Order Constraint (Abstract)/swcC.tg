@@ -1,0 +1,76 @@
+#locs 12
+#trans 20
+#clocks 3 Y3 Z3 K3
+#sync GETDATA1 GETDATA2 GETDATA3 RUNME3 RUNME4 
+
+loc: 0
+prop: START3
+invar: TRUE
+trans:
+TRUE => RUNME3 ; RESET{ Y3 } ; goto 1
+TRUE => GETDATA1 ; RESET{ Z3 } ; goto 2
+TRUE => GETDATA2 ; RESET{ Z3 } ; goto 3
+
+loc: 1
+prop: TRIGGERED3
+invar: Y3 <= 1
+trans:
+Y3 >= 1 => TAU_C_1 ; RESET{ Y3 } ; goto 4
+TRUE => GETDATA1 ; RESET{ Z3 } ; goto 5
+TRUE => GETDATA2 ; RESET{ Z3 } ; goto 6
+
+loc: 2
+invar: Z3 <= 0
+trans:
+TRUE => TAU_C_2 ; ; goto 0
+
+loc: 3
+invar: Z3 <= 0
+trans:
+TRUE => TAU_C_3 ; ; goto 0
+
+loc: 4
+prop: PROCESSING3
+invar: Y3 <= 0
+trans:
+TRUE => GETDATA3 ; RESET{ K3 }; goto 7
+TRUE => GETDATA1 ; RESET{ Z3 } ; goto 8
+TRUE => GETDATA2 ; RESET{ Z3 } ; goto 9
+
+loc: 5
+invar: Z3 <= 0
+trans:
+TRUE => TAU_C_4 ; ; goto 1
+
+loc: 6
+invar: Z3 <= 0
+trans:
+TRUE => TAU_C_5 ; ; goto 1
+
+loc: 7
+prop: OUTPUT3
+invar: K3 <= 0
+trans:
+TRUE => RUNME4 ;  ; goto 0
+TRUE => GETDATA1 ; RESET{ Z3 } ; goto 10
+TRUE => GETDATA2 ; RESET{ Z3 } ; goto 11
+
+loc: 8
+invar: Z3 <= 0
+trans:
+TRUE => TAU_C_6 ; ; goto 4
+
+loc: 9
+invar: Z3 <= 0
+trans:
+TRUE => TAU_C_7 ; ; goto 4
+
+loc: 10
+invar: Z3 <= 0
+trans:
+TRUE => TAU_C_8 ; ; goto 7
+
+loc: 11
+invar: Z3 <= 0
+trans:
+TRUE => TAU_C_9 ; ; goto 7

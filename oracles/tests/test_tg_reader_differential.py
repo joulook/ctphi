@@ -25,6 +25,7 @@ from diff import random_tg, testkit, tg_reader
 SEEDS = range(600)
 GROUP_SEEDS = range(300)
 LONG = b"9" * 1001
+MODELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "fixtures", "kronos")
 EDGE = b"loc: 0 trans: TRUE => a ; ; goto 0"
 PAIR = b"#sync a loc: 0 trans: TRUE => a ; ; goto 1 loc: 1 trans: TRUE => a ; ; goto 0"
 
@@ -322,6 +323,48 @@ def split(text):
     return text.split(", ") if text else []
 
 
+def model_groups():
+    """The models in fixtures/kronos as the list expected.txt there names them: path and files."""
+    groups = []
+    with open(os.path.join(MODELS, "expected.txt"), encoding="utf-8") as file:
+        for line in file:
+            word, rest = line.rstrip("\n").split(" ", 1)
+            if word == "group":
+                groups.append((rest, []))
+            elif word == "file":
+                name = rest.split(" ")[0]
+                with open(os.path.join(MODELS, groups[-1][0], name), "rb") as model:
+                    groups[-1][1].append((name, model.read()))
+    return groups
+
+
+def model_lines(path, files):
+    """What expected.txt says of one model, from the dump of its files and network."""
+    result, found, name = ["group " + path], [], None
+    dump = tg_reader.group_dump(files)
+    names = [file for file, _ in files]
+    start = dump.index("network accepted")
+    for line in dump[:start]:
+        if line.startswith("file ") and line != "file parsed":
+            name = names[int(line[5:])]
+            result.append([name, 0, 0])
+        elif line.startswith("location "):
+            result[-1][1] += 1
+        elif line.startswith("edge "):
+            result[-1][2] += 1
+        elif line.startswith("diag "):
+            found.append("diag " + name + line[4:])
+    sizes = {}
+    for line in dump[start + 1:]:
+        words = line.split(" ")
+        if words[0] == "diag":
+            found.append("diag " + " ".join([names[int(words[1])], *words[2:]]))
+        elif words[0] in ("clocks", "channels", "events", "props"):
+            sizes[words[0]] = len(words) - 1
+    lines = [item if isinstance(item, str) else "file %s locations %d edges %d" % tuple(item) for item in result]
+    return lines + found + ["network accepted " + " ".join("%s %d" % size for size in sizes.items())]
+
+
 class TgReferenceTest(unittest.TestCase):
     """The reader in diff/ against results worked out by hand."""
 
@@ -338,6 +381,14 @@ class TgReferenceTest(unittest.TestCase):
     def test_whole_dumps_of_groups(self):
         for files, expected in DUMPS:
             self.assertEqual(tg_reader.group_dump(files), expected)
+
+    def test_models(self):
+        groups = model_groups()
+        self.assertEqual(len(groups), 22)
+        self.assertEqual(sum(len(files) for _, files in groups), 82)
+        with open(os.path.join(MODELS, "expected.txt"), encoding="utf-8") as file:
+            expected = file.read().splitlines()
+        self.assertEqual([line for path, files in groups for line in model_lines(path, files)], expected)
 
     def test_the_first_declarer_sends_in_either_order(self):
         self.assertEqual([line for line in tg_reader.group_dump(HANDSHAKE[::-1]) if line.startswith("directions")],
@@ -438,6 +489,9 @@ class TgDifferentialTest(unittest.TestCase):
 
     def test_fixed_groups(self):
         self.compare_groups([files for files, _ in GROUPS + DUMPS] + [HANDSHAKE[::-1]])
+
+    def test_models(self):
+        self.compare_groups([files for _, files in model_groups()])
 
     def test_random_files(self):
         self.compare_files([random_tg.single(seed) for seed in SEEDS])

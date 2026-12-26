@@ -1,0 +1,28 @@
+#locs 4
+#trans 4
+#clocks 3 X2 Y2 Z2
+#sync RUNME3 GETDATA2
+
+loc: 0
+prop: BSTART
+invar: X2 <= 10
+trans:
+X2 = 10 => TAU0 ; RESET{ Y2 } ; goto 1
+
+loc: 1
+prop: BTRIGGERED
+invar: Y2 <= 3
+trans:
+Y2 >= 3 => TAU1 ; RESET{ Y2 } ; goto 2
+
+loc: 2
+prop: BPROCESSING
+invar: Y2 <= 1
+trans:
+TRUE => GETDATA2 ; RESET{ Z2 } ; goto 3
+
+loc: 3
+prop: BOUTPUT
+invar: Z2 <= 0
+trans:
+TRUE => RUNME3 ; RESET{ X2 } ; goto 0

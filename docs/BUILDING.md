@@ -18,7 +18,6 @@ only. The build uses only Gradle's core plugins.
 ./gradlew check        # compile, test and run the checks below
 ./gradlew installDist  # install the command to build/install/ctphi/bin/ctphi
 ./gradlew diffTest     # run the Python tests in oracles/
-./gradlew kronosTest -Pctphi.kronosDir=<dir>  # Kronos model tests (none yet)
 ```
 
 - `test` and `check` do not need Python.
@@ -51,8 +50,6 @@ only. The build uses only Gradle's core plugins.
   `ReportPipelineTest.readOnlyOutputDirectoryPublishesNothing` and
   `ReportPipelineTest.uninspectableInputIsRejectedInTheReport`. Run the tests as a user other
   than root for all of them to run.
-- `kronosTest` is skipped, with a message, when `-Pctphi.kronosDir` is not given. No test on Kronos
-  models exists yet, so with a directory it currently runs nothing.
 
 ## What `check` verifies
 

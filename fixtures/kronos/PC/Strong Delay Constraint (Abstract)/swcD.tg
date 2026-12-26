@@ -1,0 +1,52 @@
+#locs 8
+#trans 12
+#clocks 3 Y4 Z4 K4
+#sync GETDATA3 RUNME4 TEVENT
+
+loc: 0
+prop: START4
+invar: TRUE
+trans:
+TRUE => RUNME4 ; RESET{ Y4 } ; goto 1
+TRUE => GETDATA3 ; RESET{ Z4 } ; goto 2
+
+loc: 1
+prop: TRIGGERED4
+invar: Y4 <= 6
+trans:
+Y4 >= 6 => TAU_D_1 ; RESET{ Y4 } ; goto 3
+TRUE => GETDATA3 ; RESET{ Z4 } ; goto 4
+
+loc: 2
+invar: Z4 <= 0
+trans:
+TRUE => TAU_D_2 ; ; goto 0
+
+loc: 3
+prop: PROCESSING4
+invar: Y4 <= 0
+trans:
+TRUE => TAU_D_3 ; RESET{ K4 }; goto 5
+TRUE => GETDATA3 ; RESET{ Z4 } ; goto 6
+
+loc: 4
+invar: Z4 <= 0
+trans:
+TRUE => TAU_D_4 ; ; goto 1
+
+loc: 5
+prop: OUTPUT4 TARGET
+invar: K4 <= 0
+trans:
+TRUE => TEVENT ;  ; goto 0
+TRUE => GETDATA3 ; RESET{ Z4 } ; goto 7
+
+loc: 6
+invar: Z4 <= 0
+trans:
+TRUE => TAU_D_5 ; ; goto 3
+
+loc: 7
+invar: Z4 <= 0
+trans:
+TRUE => TAU_D_6 ; ; goto 5

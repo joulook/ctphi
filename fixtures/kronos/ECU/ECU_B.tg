@@ -1,0 +1,23 @@
+#locs 3
+#trans 3
+#clocks 2 c2 x2
+#sync GETDATA2
+
+loc: 0
+prop: START2
+invar: c2 <= 3
+trans:
+c2 >= 3 => TAU_B_1 ; RESET{ c2 , x2 } ; goto 1
+
+loc: 1
+prop: PREPROC2
+invar: x2 <= 0
+trans:
+x2 >= 0  => GETDATA2 ; ; goto 2
+
+loc: 2
+prop: DOUT2
+invar: x2 <= 0
+trans:
+x2 >= 0 => TAU_B_2 ; ; goto 0
+

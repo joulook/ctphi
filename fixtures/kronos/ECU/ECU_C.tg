@@ -1,0 +1,29 @@
+#locs 3
+#trans 9
+#clocks 2 c3 x3
+#sync GETDATA1 GETDATA2
+
+loc: 0
+prop: START3
+invar: c3 <= 5
+trans:
+true => GETDATA1 ; ; goto 0
+true => GETDATA2 ; ; goto 0
+c3 >= 5 => TAU_C_1 ; RESET{ c3 , x3 } ; goto 1
+
+loc: 1
+prop: APPROX3
+invar: x3 <= 0
+trans:
+true => GETDATA1 ; ; goto 1
+true => GETDATA2 ; ; goto 1
+x3 >= 0  => GETDATA3 ; ; goto 2
+
+loc: 2
+prop: DOUT3
+invar: x3 <= 0
+trans:
+true => GETDATA1 ; ; goto 2
+true => GETDATA2 ; ; goto 2
+x3 >= 0 => TAU_C_2 ; ; goto 0
+

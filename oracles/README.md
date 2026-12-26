@@ -38,7 +38,8 @@ Layout:
   (`.tg`) from the rules of the supported subset and joins them into a network, into the dumps that
   the adapter's `components` and `networks` commands also write; it shares no code with
   `input_reader.py`. It is a second reading of the same rules, not a check of how Kronos itself reads
-  such files. `random_tg.py` draws component files, and groups of them, from fixed seeds.
+  such files. Both readers are also compared on the models in `fixtures/kronos`. `random_tg.py` draws
+  component files, and groups of them, from fixed seeds.
 - `schema/`: the checker of the report schema, written from
   [docs/schema/ctphi-report-1.md](../docs/schema/ctphi-report-1.md), whose identifier table it
   reads. It checks both forms of a report and that they carry the same content.
