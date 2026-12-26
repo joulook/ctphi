@@ -91,22 +91,71 @@ public final class CrossFileStep {
             for (ModelFile model : models) {
                 declarations.add(model.declarations());
             }
-            List<CheckDeclaration> checks = properties.checks();
-            CrossFileRules.Outcome outcome = CrossFileRules.run(declarations, checks, budget, sink);
-            // The outcome's reservation stays owned here until the result that takes it exists.
-            CrossFileResult result = null;
-            try {
-                ModelReader.beforeConstruction();
-                result = new CrossFileResult(outcome.models(), outcome.errors(), outcome.storage());
-            } finally {
-                if (result == null) {
-                    outcome.storage().close();
-                }
-            }
-            return result;
+            return apply(declarations, properties.checks(), budget, sink);
         } finally {
             list.close();
         }
+    }
+
+    /**
+     * Runs the step on a network, the only model of its run. It checks what the kind of the model
+     * decides: a check that names another model ({@code E-CTP-ON}), causal members
+     * ({@code E-CTP-CAUSAL}) and the option {@code names} ({@code E-CTP-OPTION}). The names that a
+     * check uses are not looked up in a network yet, and {@code time dense} is written for networks.
+     * This holds for a network with an error as well.
+     *
+     * @param network the network, or the declaration that stands for one with an error
+     * @param properties the result of reading the property file
+     * @param budget the budget, polled and charged; what the step reserves for itself is given
+     *     back whatever it throws
+     * @param sink where the diagnostics go
+     * @return what the step found per check, held by the caller
+     * @throws NullPointerException if an argument is null
+     * @throws IllegalArgumentException if {@code network} is of another kind, or the property file
+     *     was not parsed to its end
+     * @throws IllegalStateException if the network or the result is closed
+     * @throws LimitExceeded if a limit is reached
+     * @throws Interrupted if the budget is interrupted
+     */
+    public static CrossFileResult runOnNetwork(ModelDeclaration network, PropertyFile properties, Budget budget,
+            DiagnosticSink sink) {
+        if (network == null) {
+            throw new NullPointerException("network");
+        }
+        if (properties == null) {
+            throw new NullPointerException("properties");
+        }
+        if (budget == null) {
+            throw new NullPointerException("budget");
+        }
+        if (sink == null) {
+            throw new NullPointerException("sink");
+        }
+        if (network.kind() != ModelDeclaration.Kind.NETWORK) {
+            throw new IllegalArgumentException("a " + network.kind().keyword() + " is no network");
+        }
+        if (network.isClosed()) {
+            throw new IllegalStateException("the network is closed");
+        }
+        requireUsable(properties.parsed(), properties.isClosed(), properties.file());
+        return apply(List.of(List.of(network)), properties.checks(), budget, sink);
+    }
+
+    /** Runs the rules on the declarations of each file and makes the result. */
+    private static CrossFileResult apply(List<List<ModelDeclaration>> declarations, List<CheckDeclaration> checks,
+            Budget budget, DiagnosticSink sink) {
+        CrossFileRules.Outcome outcome = CrossFileRules.run(declarations, checks, budget, sink);
+        // The outcome's reservation stays owned here until the result that takes it exists.
+        CrossFileResult result = null;
+        try {
+            ModelReader.beforeConstruction();
+            result = new CrossFileResult(outcome.models(), outcome.errors(), outcome.storage());
+        } finally {
+            if (result == null) {
+                outcome.storage().close();
+            }
+        }
+        return result;
     }
 
     private static void requireUsable(boolean parsed, boolean closed, String file) {

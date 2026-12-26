@@ -105,6 +105,18 @@ class CommandStartTest {
     // ------------------------------------------------------------------ an unavailable command
 
     @Test
+    void theNameOfANetworkIsAnIdentifierThatIsNotReserved() throws IOException {
+        Path tg = Files.writeString(dir.resolve("Named.tg"), "loc: 0");
+        Path property = Files.writeString(dir.resolve("Named.ctp"), "");
+        before = snapshot();
+        for (String name : List.of("3x", "a b", "true", "false", "fresh")) {
+            Outcome outcome = expect(ExitCode.USAGE_ERROR, "check", p(tg), p(property), "--model-name", name);
+            assertTrue(outcome.err().startsWith("ctphi: the option --model-name needs an identifier that is no"
+                    + " reserved word, not "), outcome.err());
+        }
+    }
+
+    @Test
     void unavailableCheckLeavesAnExistingOutputUnchanged() throws IOException {
         Outcome outcome = expect(ExitCode.TOOL_ERROR, "check", p(model), p(property), "--output", p(existingOutput));
         assertEquals("ctphi: the command 'check' is not implemented in this build\n", outcome.err());

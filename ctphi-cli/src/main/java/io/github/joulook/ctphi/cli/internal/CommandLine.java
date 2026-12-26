@@ -20,6 +20,7 @@ import io.github.joulook.ctphi.cli.internal.report.InputFile;
 import io.github.joulook.ctphi.cli.internal.report.InputKind;
 import io.github.joulook.ctphi.cli.internal.report.ReportFormat;
 import io.github.joulook.ctphi.core.api.Budget;
+import io.github.joulook.ctphi.syntax.api.NetworkStep;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -161,7 +162,7 @@ record CommandLine(Command command, List<InputFile> inputs, List<String> checks,
                     checks.add(id);
                 }
                 case "--model" -> model = identifier(arg, value);
-                case "--model-name" -> modelName = identifier(arg, value);
+                case "--model-name" -> modelName = networkName(arg, value);
                 case "--format" -> format = format(value);
                 case "--output" -> output = value;
                 case "--evidence" -> evidence = value;
@@ -251,6 +252,14 @@ record CommandLine(Command command, List<InputFile> inputs, List<String> checks,
     private static String identifier(String option, String value) throws UsageError {
         if (value.isEmpty()) {
             throw new UsageError("the option " + option + " needs a non-empty value");
+        }
+        return value;
+    }
+
+    private static String networkName(String option, String value) throws UsageError {
+        if (!NetworkStep.isNetworkName(identifier(option, value))) {
+            throw new UsageError("the option " + option + " needs an identifier that is no reserved word, not "
+                    + Diagnostics.quote(value));
         }
         return value;
     }

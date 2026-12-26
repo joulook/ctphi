@@ -17,6 +17,7 @@
 package io.github.joulook.ctphi.cli.internal.output;
 
 import io.github.joulook.ctphi.cli.internal.report.DiagnosticCodes;
+import io.github.joulook.ctphi.cli.internal.report.InputKind;
 import io.github.joulook.ctphi.core.api.Accounted;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.CheckDeclaration;
@@ -28,12 +29,15 @@ import io.github.joulook.ctphi.core.api.ModelDeclaration;
 import io.github.joulook.ctphi.core.api.Reservation;
 import io.github.joulook.ctphi.core.api.UnavailableDeclaration;
 import io.github.joulook.ctphi.syntax.api.Availability;
+import io.github.joulook.ctphi.syntax.api.ComponentFile;
 import io.github.joulook.ctphi.syntax.api.CrossFileResult;
 import io.github.joulook.ctphi.syntax.api.CrossFileStep;
 import io.github.joulook.ctphi.syntax.api.ModelFile;
 import io.github.joulook.ctphi.syntax.api.ModelReader;
+import io.github.joulook.ctphi.syntax.api.NetworkStep;
 import io.github.joulook.ctphi.syntax.api.PropertyFile;
 import io.github.joulook.ctphi.syntax.api.PropertyReader;
+import io.github.joulook.ctphi.syntax.api.TgReader;
 import io.github.joulook.ctphi.syntax.internal.accounting.Estimates;
 import io.github.joulook.ctphi.syntax.internal.accounting.GrowingList;
 import io.github.joulook.ctphi.syntax.internal.accounting.MessageNames;
@@ -60,6 +64,9 @@ import java.util.function.Consumer;
  *       still read. An argument longer than {@link ModelReader#MAX_FILE_LABEL} UTF-16 units as
  *       given is not read, whether or not it names a readable file: it gives {@code E-IO-READ}
  *       with the reason {@value #NOT_A_PATH} and the whole argument as its file.</li>
+ *   <li>If the model files are component files ({@code .tg}) and every one was read and parsed to its
+ *       end, they form one network: the checks across them run before the property file is read, so
+ *       that what is wrong with the network shows whatever the property file holds.</li>
  *   <li>Once the property file has been parsed to its end, each selected check name that names no
  *       check gives {@code E-CHECK-UNKNOWN}.</li>
  *   <li>Only if every file was read and parsed to its end: the checks across all inputs, then,
@@ -90,6 +97,9 @@ final class ReadStep {
 
     /** The reason of {@code E-IO-READ} for an argument that is not a path the tool reads. */
     static final String NOT_A_PATH = "not a valid path";
+
+    /** The name of the network of component files when none is given. */
+    static final String NETWORK_NAME = "system";
 
     /**
      * A test hook, null in a run: called with the caller's list of model paths at the entry of the
@@ -178,17 +188,20 @@ final class ReadStep {
      * @param modelPaths the model files, as given on the command line; borrowed, not copied, so
      *     the caller must not change the list during the call
      * @param propertyPath the property file, as given on the command line
+     * @param networkName the name of the network that component files form; not used for other models
      * @param selection the check names given with {@code --check}, or null for every check
      * @param warningsAsErrors whether warnings are recorded as errors
      * @param level the level of the build for the availability of features
      * @return the outcome, which the caller closes
      * @throws NullPointerException if {@code context}, {@code publish}, {@code modelPaths}, an
-     *     element of it, or {@code propertyPath} is null
+     *     element of it, {@code propertyPath} or {@code networkName} is null
+     * @throws IllegalArgumentException if some of the model files are component files and others are
+     *     not, or {@code networkName} is not the name of a network; nothing is read then
      * @throws LimitExceeded if a limit is reached, also when the context cannot keep a diagnostic
      * @throws Interrupted if the run is interrupted
      */
     static Outcome run(RunContext context, DiagnosticSink publish, List<String> modelPaths, String propertyPath,
-            List<String> selection, boolean warningsAsErrors, int level) {
+            String networkName, List<String> selection, boolean warningsAsErrors, int level) {
         if (context == null) {
             throw new NullPointerException("context");
         }
@@ -207,10 +220,29 @@ final class ReadStep {
         if (propertyPath == null) {
             throw new NullPointerException("propertyPath");
         }
-        return new ReadStep(context, publish, warningsAsErrors).read(modelPaths, propertyPath, selection, level);
+        if (networkName == null) {
+            throw new NullPointerException("networkName");
+        }
+        if (!NetworkStep.isNetworkName(networkName)) {
+            throw new IllegalArgumentException("not a name of a network");
+        }
+        boolean network = !modelPaths.isEmpty() && isComponent(modelPaths.get(0));
+        for (String path : modelPaths) {
+            if (isComponent(path) != network) {
+                throw new IllegalArgumentException("component files and other model files in one run");
+            }
+        }
+        return new ReadStep(context, publish, warningsAsErrors).read(modelPaths, propertyPath,
+                network ? networkName : null, selection, level);
     }
 
-    private Outcome read(List<String> modelPaths, String propertyPath, List<String> selection, int level) {
+    /** Tells whether a model argument names a component file, by its extension. */
+    private static boolean isComponent(String path) {
+        return InputKind.ofFileName(path).orElse(null) == InputKind.TG;
+    }
+
+    private Outcome read(List<String> modelPaths, String propertyPath, String networkName, List<String> selection,
+            int level) {
         Consumer<List<String>> hook = readingHook;
         if (hook != null) {
             hook.accept(modelPaths);
@@ -222,7 +254,7 @@ final class ReadStep {
         try {
             GrowingList<Accounted> held = new GrowingList<>(lists, budget.meter());
             try {
-                return read(modelPaths, propertyPath, selection, level, held, lists);
+                return read(modelPaths, propertyPath, networkName, selection, level, held, lists);
             } finally {
                 for (Accounted result : held.view()) {
                     result.close();
@@ -236,33 +268,29 @@ final class ReadStep {
     /**
      * Reads every file and selects the checks; the results it reads are added to {@code held},
      * which the caller closes, and the list of model files is accounted in {@code lists}.
+     * {@code networkName} is null unless the model files are component files.
      */
-    private Outcome read(List<String> modelPaths, String propertyPath, List<String> selection, int level,
-            GrowingList<Accounted> held, Reservation lists) {
+    private Outcome read(List<String> modelPaths, String propertyPath, String networkName, List<String> selection,
+            int level, GrowingList<Accounted> held, Reservation lists) {
         Budget budget = context.budget();
         DiagnosticSink sink = this::record;
         GrowingList<ModelFile> models = new GrowingList<>(lists, budget.meter());
+        ModelDeclaration network = null;
         boolean allParsed = true;
-        for (int index = 0; index < modelPaths.size(); index++) {
-            String path = modelPaths.get(index);
-            ModelFile model = null;
-            if (tooLong(path)) {
-                unreadable(path, NOT_A_PATH);
-            } else {
-                try {
-                    model = ModelReader.readCtm(Path.of(path), path, budget, sink);
-                } catch (IOException | InvalidPathException e) {
-                    unreadable(path, reason(e));
-                }
+        if (networkName == null) {
+            for (int index = 0; index < modelPaths.size(); index++) {
+                allParsed &= model(index, modelPaths.get(index), held, models);
             }
-            if (model == null) {
-                allParsed = false;
-                continue;
+        } else {
+            GrowingList<ComponentFile> components = new GrowingList<>(lists, budget.meter());
+            for (int index = 0; index < modelPaths.size(); index++) {
+                allParsed &= component(index, modelPaths.get(index), held, components);
             }
-            hold(held, model);
-            models.add(model);
-            context.inputRead(index, model.sha256());
-            allParsed &= model.parsed();
+            if (allParsed) {
+                // Before the property file: what is wrong with the network does not depend on it.
+                network = NetworkStep.run(components.view(), networkName, budget, sink);
+                hold(held, network);
+            }
         }
         PropertyFile properties = null;
         if (tooLong(propertyPath)) {
@@ -288,7 +316,9 @@ final class ReadStep {
                 hold(held, chargeSelectionSets(budget, properties.checks().size(), selection));
                 selected = select(properties.checks(), selection, budget.meter(), storage);
                 if (allParsed) {
-                    CrossFileResult crossFile = CrossFileStep.run(models.view(), properties, budget, sink);
+                    CrossFileResult crossFile = network == null
+                            ? CrossFileStep.run(models.view(), properties, budget, sink)
+                            : CrossFileStep.runOnNetwork(network, properties, budget, sink);
                     hold(held, crossFile);
                     Set<String> chosen = new HashSet<>(selected);
                     Budget.Meter meter = budget.meter();
@@ -312,6 +342,49 @@ final class ReadStep {
                 storage.close();
             }
         }
+    }
+
+    /** Reads one model file; returns whether it was read and parsed to its end. */
+    private boolean model(int index, String path, GrowingList<Accounted> held, GrowingList<ModelFile> models) {
+        ModelFile model = null;
+        if (tooLong(path)) {
+            unreadable(path, NOT_A_PATH);
+        } else {
+            try {
+                model = ModelReader.readCtm(Path.of(path), path, context.budget(), this::record);
+            } catch (IOException | InvalidPathException e) {
+                unreadable(path, reason(e));
+            }
+        }
+        if (model == null) {
+            return false;
+        }
+        hold(held, model);
+        models.add(model);
+        context.inputRead(index, model.sha256());
+        return model.parsed();
+    }
+
+    /** Reads one component file; returns whether it was read and parsed to its end. */
+    private boolean component(int index, String path, GrowingList<Accounted> held,
+            GrowingList<ComponentFile> components) {
+        ComponentFile component = null;
+        if (tooLong(path)) {
+            unreadable(path, NOT_A_PATH);
+        } else {
+            try {
+                component = TgReader.readTg(Path.of(path), path, context.budget(), this::record);
+            } catch (IOException | InvalidPathException e) {
+                unreadable(path, reason(e));
+            }
+        }
+        if (component == null) {
+            return false;
+        }
+        hold(held, component);
+        components.add(component);
+        context.inputRead(index, component.sha256());
+        return component.parsed();
     }
 
     /** Calls the hand-over test hook, if a test set one. */
