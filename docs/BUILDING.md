@@ -38,7 +38,9 @@ only. The build uses only Gradle's core plugins.
   The full output is kept in `build/tmp/diffTest/`; only its end is shown.
 - What `diffTest` adds to `check`: the checks of the report schema in `oracles/` (the golden
   reports and their rejected variants, and reports that the Java writers produce from random
-  report models), and the differential tests of the graph algorithms. The tests that need the
+  report models), and the differential tests of the graph algorithms and of the readers of `.ctm`,
+  `.ctp` and `.tg` files, which compare the Java readers with second readers written in Python from the
+  same rules. The tests that need the
   Java adapter, the random reports and the differential tests, run only under `diffTest`; run
   directly with `python3 -m unittest`, they are skipped.
 - Five tests of `ctphi-cli` take away a permission from a temporary directory or file and are
