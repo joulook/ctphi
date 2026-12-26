@@ -19,10 +19,8 @@ package io.github.joulook.ctphi.syntax.internal;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.Interrupted;
 import io.github.joulook.ctphi.core.api.LimitExceeded;
-import io.github.joulook.ctphi.core.api.Reservation;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 
 /**
  * Splits the bytes of a model or property file into tokens, one at a time, with the line and
@@ -70,66 +68,17 @@ import java.nio.charset.StandardCharsets;
  *
  * <h2>Resources</h2>
  *
- * <p>The tokenizer reads the input once through a buffer of {@value #BUFFER_SIZE} bytes and keeps
- * only the current token. The buffer has a fixed size and is not accounted. The current word or
- * number is reserved with the budget, {@value #CHARACTER_BYTES} bytes per character of its
- * capacity, before it is allocated, and given
- * back on {@link #close}; a word
- * or number that would exceed the memory limit or the largest array raises {@link LimitExceeded}.
- * It counts every byte it reads as a unit of work on a meter of the budget, one batch per filling
- * of the buffer, charged after the bytes of that filling have been read. A meter polls when its
- * count since the last poll reaches its interval of 1024 units, so after a completed batch charge
- * fewer than 1024 units are pending; each full filling of {@value #BUFFER_SIZE} bytes polls, while
- * the bytes of short fillings carry over to the next batch. Up to {@value #BUFFER_SIZE} + 1023
- * newly read bytes can therefore precede the next poll caused by a filling. This bounds the bytes
- * read between such polls, not the processing of bytes already in the buffer. A tokenizer
- * is confined to one thread. It does not close the input.
+ * <p>The tokenizer reads the input once and keeps only the current token. {@link Lexer} says how it
+ * reserves the text of that token, counts the bytes it reads as work, and polls the budget. A
+ * tokenizer is confined to one thread. It does not close the input.
  */
-final class Tokenizer implements AutoCloseable {
-
-    /** The size of the read buffer, in bytes. */
-    static final int BUFFER_SIZE = 1 << 16;
-
-    /** The capacity of the buffer of the current word or number when the tokenizer starts. */
-    private static final int INITIAL_LEXEME = 64;
-
-    /** The accounted bytes per character of the current token, the estimate for a character of text. */
-    static final long CHARACTER_BYTES = 2;
-
-    /** The longest word or number, in characters: the largest array the JVM allocates safely. */
-    static final int MAX_LEXEME = Integer.MAX_VALUE - 8;
-
-    /** The most digits a number may have, and the most a number token keeps as text. */
-    static final int MAX_DIGITS = 1000;
-
-    /** The longest found text kept whole, in characters. */
-    static final int FOUND_LENGTH = 32;
+final class Tokenizer extends Lexer {
 
     /** What a message names a {@code /} with, which begins no comment. */
     static final String LONE_SLASH = "'/' (only // comments are supported)";
 
-    private final InputStream input;
-    private final Budget.Meter meter;
-    private final Reservation storage;
-    private final byte[] buffer;
-    private int position;
-    private int limit;
-    private boolean endOfInput;
     private boolean started;
-
-    /** The line of the next byte. */
-    private long line = 1;
-    /** The column of the next byte. */
-    private long column = 1;
-
-    private byte[] lexeme;
-    private int lexemeLength;
-    /** The number of digits of the current number or location, all counted; 0 for other tokens. */
-    private long digitCount;
-
     private TokenKind kind;
-    private long tokenLine;
-    private long tokenColumn;
     /** How a message names the current invalid token. */
     private String invalid;
     /** The found text of an invalid token that follows the current word, or null. */
@@ -149,26 +98,7 @@ final class Tokenizer implements AutoCloseable {
      *     limit
      */
     Tokenizer(InputStream input, Budget budget) {
-        if (input == null) {
-            throw new NullPointerException("input");
-        }
-        if (budget == null) {
-            throw new NullPointerException("budget");
-        }
-        this.input = input;
-        this.meter = budget.meter();
-        Reservation reserved = budget.reserve(CHARACTER_BYTES * INITIAL_LEXEME);
-        boolean handedOver = false;
-        try {
-            this.buffer = new byte[BUFFER_SIZE];
-            this.lexeme = new byte[INITIAL_LEXEME];
-            this.storage = reserved;
-            handedOver = true;
-        } finally {
-            if (!handedOver) {
-                reserved.close();
-            }
-        }
+        super(input, budget);
     }
 
     /**
@@ -182,7 +112,7 @@ final class Tokenizer implements AutoCloseable {
      * @throws IllegalStateException if the tokenizer is closed, or the current token is invalid
      */
     TokenKind advance() throws IOException, EncodingError {
-        if (storage.isClosed()) {
+        if (isClosed()) {
             throw new IllegalStateException("the tokenizer is closed");
         }
         if (kind == TokenKind.INVALID) {
@@ -192,24 +122,20 @@ final class Tokenizer implements AutoCloseable {
             started = true;
             skipByteOrderMark();
         }
-        lexemeLength = 0;
-        digitCount = 0;
         if (pending != null) {
-            tokenLine = pendingLine;
-            tokenColumn = pendingColumn;
+            beginToken(pendingLine, pendingColumn);
             String found = pending;
             pending = null;
             return invalid(found);
         }
         int c = skipSpaceAndComments();
-        tokenLine = line;
-        tokenColumn = column;
+        beginToken();
         if (c < 0) {
             kind = TokenKind.END;
             return kind;
         }
         if (c >= 0x80) {
-            return invalid(String.format("character U+%04X", readCodePoint()));
+            return invalid(character(readCodePoint()));
         }
         take();
         kind = switch (c) {
@@ -249,24 +175,6 @@ final class Tokenizer implements AutoCloseable {
     }
 
     /**
-     * Returns the line where the current token begins.
-     *
-     * @return the line, from 1
-     */
-    long line() {
-        return tokenLine;
-    }
-
-    /**
-     * Returns the column where the current token begins.
-     *
-     * @return the column, from 1
-     */
-    long column() {
-        return tokenColumn;
-    }
-
-    /**
      * Returns the text of the current word, number or location: the word, the digits of a number,
      * the minus sign and the digits of a negative number, or the word, {@code @} and the digits of
      * a location. The string is a new copy, which the tokenizer does not account; a caller that
@@ -280,16 +188,7 @@ final class Tokenizer implements AutoCloseable {
                 && kind != TokenKind.LOCATION) {
             throw new IllegalStateException("the current token has no text: " + kind);
         }
-        return new String(lexeme, 0, lexemeLength, StandardCharsets.US_ASCII);
-    }
-
-    /**
-     * Returns the length of the text of the current token, without copying it.
-     *
-     * @return the number of characters, 0 for a token without text
-     */
-    int textLength() {
-        return lexemeLength;
+        return copyOfText();
     }
 
     /**
@@ -302,7 +201,7 @@ final class Tokenizer implements AutoCloseable {
      */
     long digitCount() {
         return kind == TokenKind.NUMBER || kind == TokenKind.NEGATIVE_NUMBER || kind == TokenKind.LOCATION
-                ? digitCount : 0;
+                ? countedDigits() : 0;
     }
 
     /**
@@ -335,47 +234,18 @@ final class Tokenizer implements AutoCloseable {
         return switch (kind) {
             case INVALID -> invalid;
             case END -> "end of file";
-            case WORD, NUMBER, NEGATIVE_NUMBER, LOCATION -> quote(lexeme, 0, lexemeLength);
+            case WORD, NUMBER, NEGATIVE_NUMBER, LOCATION -> quoteText(0);
             default -> kind.description();
         };
-    }
-
-    /**
-     * Reads the rest of the input to its end without looking at it, counting the bytes as work.
-     *
-     * @throws IOException if the input cannot be read
-     * @throws Interrupted if the budget is interrupted
-     * @throws LimitExceeded if the deadline has passed
-     */
-    void skipRest() throws IOException {
-        position = limit;
-        while (fill()) {
-            position = limit;
-        }
-    }
-
-    /** Gives back the buffers. Does nothing if already closed; does not close the input. */
-    @Override
-    public void close() {
-        storage.close();
     }
 
     // ------------------------------------------------------------------ tokens
 
     private TokenKind invalid(String found) {
         invalid = found;
-        lexemeLength = 0;
+        cutText(0);
         kind = TokenKind.INVALID;
         return kind;
-    }
-
-    /**
-     * Returns the ASCII text from {@code from} to {@code to} in quotes, cut as {@link #found}
-     * says.
-     */
-    private static String quote(byte[] text, int from, int to) {
-        int kept = Math.min(to - from, FOUND_LENGTH);
-        return "'" + new String(text, from, kept, StandardCharsets.US_ASCII) + (to - from > kept ? "...'" : "'");
     }
 
     /** The second character of a two-character operator, or a malformed token. */
@@ -393,7 +263,7 @@ final class Tokenizer implements AutoCloseable {
     private TokenKind malformed(int taken) throws IOException {
         append(taken);
         readWord();
-        return invalid(quote(lexeme, 0, lexemeLength));
+        return invalid(quoteText(0));
     }
 
     private TokenKind minus() throws IOException {
@@ -408,20 +278,20 @@ final class Tokenizer implements AutoCloseable {
         }
         readWord();
         if (lexemeEquals("-inf")) {
-            lexemeLength = 0;
+            cutText(0);
             return TokenKind.MINUS_INFINITY;
         }
-        return invalid(quote(lexeme, 0, lexemeLength));
+        return invalid(quoteText(0));
     }
 
     private TokenKind freezeVariable() throws IOException {
         append('$');
         readWord();
         if (lexemeEquals("$x")) {
-            lexemeLength = 0;
+            cutText(0);
             return TokenKind.FREEZE_VARIABLE;
         }
-        return invalid(quote(lexeme, 0, lexemeLength));
+        return invalid(quoteText(0));
     }
 
     private TokenKind wordOrNumber(int c) throws IOException {
@@ -435,105 +305,40 @@ final class Tokenizer implements AutoCloseable {
             if (peek() != '@') {
                 return TokenKind.WORD;
             }
-            int wordLength = lexemeLength;
-            long atLine = line;
-            long atColumn = column;
+            int wordLength = textLength();
+            long atLine = nextLine();
+            long atColumn = nextColumn();
             append(take());
             if (isDigit(peek()) && readDigits(0)) {
                 return TokenKind.LOCATION;
             }
             readWord();
-            pending = quote(lexeme, wordLength, lexemeLength);
+            pending = quoteText(wordLength);
             pendingLine = atLine;
             pendingColumn = atColumn;
-            lexemeLength = wordLength;
+            cutText(wordLength);
             return TokenKind.WORD;
         }
-        return invalid(String.format("character U+%04X", c));
-    }
-
-    /**
-     * Reads the digits of a number, to the first character that is not a digit; returns whether
-     * that character ends the number, that is, is not a letter or an underscore. {@code taken}
-     * digits of the number are already in the text. The text keeps at most {@link #MAX_DIGITS}
-     * digits; all of them are counted in {@link #digitCount}.
-     */
-    private boolean readDigits(int taken) throws IOException {
-        long count = taken;
-        while (isDigit(peek())) {
-            int digit = take();
-            if (count < MAX_DIGITS) {
-                append(digit);
-            }
-            count++;
-        }
-        digitCount = count;
-        return !isLetter(peek());
+        return invalid(character(c));
     }
 
     /** The current number, directly followed by a letter or underscore: invalid with them. */
     private TokenKind malformedNumber() throws IOException {
         readWord();
-        return invalid(quote(lexeme, 0, lexemeLength));
+        return invalid(quoteText(0));
     }
 
-    private void readWord() throws IOException {
-        int c = peek();
-        while (isLetter(c) || isDigit(c)) {
-            append(take());
-            c = peek();
+    @Override
+    void append(int c) {
+        long larger = growth();
+        if (larger > 0) {
+            storage().add(larger);
+            grow(larger);
         }
-    }
-
-    private boolean lexemeEquals(String word) {
-        if (lexemeLength != word.length()) {
-            return false;
-        }
-        for (int i = 0; i < lexemeLength; i++) {
-            if (lexeme[i] != word.charAt(i)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** Appends one ASCII character to the current token, growing its buffer if needed. */
-    private void append(int c) {
-        if (lexemeLength == lexeme.length) {
-            if (lexemeLength == MAX_LEXEME) {
-                throw new LimitExceeded(LimitExceeded.Kind.MEMORY,
-                        "a word or number is longer than " + MAX_LEXEME + " characters");
-            }
-            int capacity = (int) Math.min(MAX_LEXEME, 2L * lexemeLength);
-            storage.add(CHARACTER_BYTES * capacity);
-            boolean grown = false;
-            try {
-                byte[] larger = new byte[capacity];
-                System.arraycopy(lexeme, 0, larger, 0, lexemeLength);
-                meter.add(lexemeLength);
-                int old = lexeme.length;
-                lexeme = larger;
-                grown = true;
-                storage.remove(CHARACTER_BYTES * old);
-            } finally {
-                if (!grown) {
-                    storage.remove(CHARACTER_BYTES * capacity);
-                }
-            }
-        }
-        lexeme[lexemeLength++] = (byte) c;
+        put(c);
     }
 
     // ------------------------------------------------------------------ space and comments
-
-    /** Skips a byte-order mark at the beginning of the file, if there is one. */
-    private void skipByteOrderMark() throws IOException {
-        if (peek() == 0xEF && peekAt(1) == 0xBB && peekAt(2) == 0xBF) {
-            takeByte();
-            takeByte();
-            takeByte();
-        }
-    }
 
     /**
      * Skips spaces, tabs, line ends and comments, and returns the next byte without taking it, or
@@ -569,141 +374,5 @@ final class Tokenizer implements AutoCloseable {
                 readCodePoint();
             }
         }
-    }
-
-    /**
-     * Takes one character of two to four bytes, which begins at the next byte, as one column, and
-     * returns its code point.
-     */
-    private int readCodePoint() throws IOException, EncodingError {
-        int lead = peek();
-        int continuation;
-        int minimum;
-        if (lead >= 0xC2 && lead <= 0xDF) {
-            continuation = 1;
-            minimum = 0x80;
-        } else if (lead >= 0xE0 && lead <= 0xEF) {
-            continuation = 2;
-            minimum = 0x800;
-        } else if (lead >= 0xF0 && lead <= 0xF4) {
-            continuation = 3;
-            minimum = 0x10000;
-        } else {
-            throw new EncodingError(line, column, lead);
-        }
-        int codePoint = lead & (0x3F >> continuation);
-        for (int i = 1; i <= continuation; i++) {
-            int next = peekAt(i);
-            if (next < 0x80 || next > 0xBF) {
-                throw new EncodingError(line, column, lead);
-            }
-            codePoint = codePoint << 6 | next & 0x3F;
-        }
-        if (codePoint < minimum || codePoint > 0x10FFFF || codePoint >= 0xD800 && codePoint <= 0xDFFF) {
-            throw new EncodingError(line, column, lead);
-        }
-        take();
-        for (int i = 0; i < continuation; i++) {
-            takeByte();
-        }
-        return codePoint;
-    }
-
-    // ------------------------------------------------------------------ bytes
-
-    /** Returns the next byte without taking it, or -1 at the end of the input. */
-    private int peek() throws IOException {
-        if (position == limit && !fill()) {
-            return -1;
-        }
-        return buffer[position] & 0xFF;
-    }
-
-    /**
-     * Returns the byte {@code ahead} places after the next one, from 1 to 3, without taking
-     * anything, or -1 if the input ends before it. Moves the bytes not yet taken to the front of
-     * the buffer when it must read more.
-     */
-    private int peekAt(int ahead) throws IOException {
-        if (peek() < 0) {
-            return -1;
-        }
-        while (position + ahead >= limit && !endOfInput) {
-            if (position > 0) {
-                System.arraycopy(buffer, position, buffer, 0, limit - position);
-                limit -= position;
-                position = 0;
-            }
-            int read = input.read(buffer, limit, buffer.length - limit);
-            if (read < 0) {
-                endOfInput = true;
-            } else {
-                meter.add(read);
-                limit += read;
-            }
-        }
-        return position + ahead < limit ? buffer[position + ahead] & 0xFF : -1;
-    }
-
-    /** Takes the next byte, which exists, on the current line: one column further. */
-    private int take() throws IOException {
-        column++;
-        return takeByte();
-    }
-
-    /** Takes the next byte, which exists, without moving the column. */
-    private int takeByte() throws IOException {
-        if (position == limit && !fill()) {
-            throw new IllegalStateException("no byte to take");
-        }
-        return buffer[position++] & 0xFF;
-    }
-
-    /** Takes the next byte if it is {@code c}. */
-    private boolean takeIf(int c) throws IOException {
-        if (peek() == c) {
-            take();
-            return true;
-        }
-        return false;
-    }
-
-    /** Takes a line end that begins at the next byte: LF, CR LF, or CR. */
-    private void takeLineEnd() throws IOException {
-        int c = takeByte();
-        if (c == '\r' && peek() == '\n') {
-            takeByte();
-        }
-        line++;
-        column = 1;
-    }
-
-    /** Refills the empty buffer; returns whether a byte is now available. */
-    private boolean fill() throws IOException {
-        if (endOfInput) {
-            return false;
-        }
-        int read;
-        do {
-            read = input.read(buffer, 0, buffer.length);
-        } while (read == 0);
-        if (read < 0) {
-            endOfInput = true;
-            return false;
-        }
-        meter.add(read);
-        position = 0;
-        limit = read;
-        return true;
-    }
-
-    // ------------------------------------------------------------------ characters
-
-    private static boolean isDigit(int c) {
-        return c >= '0' && c <= '9';
-    }
-
-    private static boolean isLetter(int c) {
-        return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_';
     }
 }
