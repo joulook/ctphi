@@ -354,13 +354,13 @@ final class CtpParser extends Parser {
         Reservation scratch = budget.reserve(0);
         try {
             BooleanFormula.Builder<A> builder = new BooleanFormula.Builder<>(scratch, meter);
-            Stacks stacks = new Stacks(scratch);
+            FormulaStacks stacks = new FormulaStacks(scratch, meter);
             long depth = 0;
             while (true) {
                 // An operand: negations and groups, then an atom.
                 while (kind() == TokenKind.NOT || kind() == TokenKind.LEFT_PARENTHESIS) {
                     boolean group = kind() == TokenKind.LEFT_PARENTHESIS;
-                    stacks.pushPending(group ? GROUP : NOT, here());
+                    stacks.pushPending(group ? FormulaStacks.GROUP : FormulaStacks.NOT, here());
                     if (group) {
                         depth++;
                     }
@@ -376,17 +376,13 @@ final class CtpParser extends Parser {
                 stacks.pushOperand(builder.atom(atoms.read()));
                 // After an operand: close groups, apply negations, and take a binary operator.
                 while (true) {
-                    while (stacks.topOperator() == NOT) {
+                    while (stacks.topOperator() == FormulaStacks.NOT) {
                         // The position of a negation now belongs to the formula.
                         Position position = stacks.popPending(tree);
                         stacks.replaceOperand(builder.not(stacks.topOperand(), position));
                     }
                     if (kind() == TokenKind.RIGHT_PARENTHESIS && depth > 0) {
-                        while (stacks.topOperator() != GROUP) {
-                            stacks.reduce(builder);
-                        }
-                        // A grouping parenthesis is not kept: its entry and position are dropped.
-                        stacks.popPending(null);
+                        stacks.closeGroup(builder);
                         depth--;
                         next();
                     } else {
@@ -395,169 +391,25 @@ final class CtpParser extends Parser {
                 }
                 int binary;
                 if (kind() == TokenKind.AND) {
-                    binary = AND;
+                    binary = FormulaStacks.AND;
                 } else if (kind() == TokenKind.OR) {
-                    binary = OR;
+                    binary = FormulaStacks.OR;
                 } else if (depth > 0) {
                     throw unexpected(TokenKind.AND.description(), TokenKind.OR.description(),
                             TokenKind.RIGHT_PARENTHESIS.description());
                 } else if (kind() != end) {
                     throw unexpected(TokenKind.AND.description(), TokenKind.OR.description(), end.description());
                 } else {
-                    while (stacks.topOperator() >= 0) {
-                        stacks.reduce(builder);
-                    }
+                    stacks.finish(builder);
                     return builder.build(tree);
                 }
-                while (stacks.topOperator() >= 0 && stacks.topOperator() != GROUP
-                        && (stacks.topOperator() == AND || binary == OR)) {
-                    stacks.reduce(builder);
-                }
-                stacks.pushBinary(binary);
+                stacks.pushBinary(binary, builder);
                 next();
             }
         } finally {
             scratch.close();
         }
     }
-
-    /**
-     * The parse stacks of one formula, accounted in its scratch reservation: the operator stack 12
-     * bytes per slot of capacity (the operator and the slot of its position) and 32 per pending
-     * {@code !} or {@code (} for its position, the operand stack 4 per slot of capacity. Both grow
-     * by the growth protocol.
-     */
-    private final class Stacks {
-
-        private final Reservation scratch;
-        private int[] operators = new int[0];
-        private Position[] positions = new Position[0];
-        private int operatorCount;
-        private int[] operands = new int[0];
-        private int operandCount;
-
-        Stacks(Reservation scratch) {
-            this.scratch = scratch;
-        }
-
-        /** Returns the operator on top, or -1 if there is none. */
-        int topOperator() {
-            return operatorCount == 0 ? -1 : operators[operatorCount - 1];
-        }
-
-        /** Pushes a {@code !} or a {@code (}, accounting its position. */
-        void pushPending(int operator, Position position) {
-            scratch.add(Estimates.POSITION);
-            boolean pushed = false;
-            try {
-                pushOperator(operator, position);
-                pushed = true;
-            } finally {
-                if (!pushed) {
-                    scratch.remove(Estimates.POSITION);
-                }
-            }
-        }
-
-        /**
-         * Pops the pending {@code !} or {@code (} on top and returns its position; its accounting
-         * moves to {@code keeper}, or is given back if {@code keeper} is null.
-         */
-        Position popPending(Reservation keeper) {
-            if (keeper == null) {
-                scratch.remove(Estimates.POSITION);
-            } else {
-                scratch.moveTo(keeper, Estimates.POSITION);
-            }
-            operatorCount--;
-            Position position = positions[operatorCount];
-            positions[operatorCount] = null;
-            return position;
-        }
-
-        void pushBinary(int operator) {
-            pushOperator(operator, null);
-        }
-
-        void pushOperand(int node) {
-            if (operandCount == operands.length) {
-                int larger = larger(operandCount);
-                scratch.add(OPERAND_SLOT_BYTES * larger);
-                boolean grown = false;
-                try {
-                    meter.add(operandCount);
-                    operands = Arrays.copyOf(operands, larger);
-                    grown = true;
-                } finally {
-                    if (!grown) {
-                        scratch.remove(OPERAND_SLOT_BYTES * larger);
-                    }
-                }
-                scratch.remove(OPERAND_SLOT_BYTES * operandCount);
-            }
-            operands[operandCount++] = node;
-        }
-
-        int topOperand() {
-            return operands[operandCount - 1];
-        }
-
-        void replaceOperand(int node) {
-            operands[operandCount - 1] = node;
-        }
-
-        /** Applies the binary operator on top to the two topmost operands. */
-        <A extends Positioned> void reduce(BooleanFormula.Builder<A> builder) {
-            int operator = operators[--operatorCount];
-            int left = operands[operandCount - 2];
-            int right = operands[operandCount - 1];
-            operands[operandCount - 2] = operator == AND ? builder.and(left, right) : builder.or(left, right);
-            operandCount--;
-        }
-
-        private void pushOperator(int operator, Position position) {
-            if (operatorCount == operators.length) {
-                int larger = larger(operatorCount);
-                scratch.add(OPERATOR_SLOT_BYTES * larger);
-                boolean grown = false;
-                try {
-                    meter.add(2L * operatorCount);
-                    int[] grownOperators = Arrays.copyOf(operators, larger);
-                    Position[] grownPositions = Arrays.copyOf(positions, larger);
-                    operators = grownOperators;
-                    positions = grownPositions;
-                    grown = true;
-                } finally {
-                    if (!grown) {
-                        scratch.remove(OPERATOR_SLOT_BYTES * larger);
-                    }
-                }
-                scratch.remove(OPERATOR_SLOT_BYTES * operatorCount);
-            }
-            positions[operatorCount] = position;
-            operators[operatorCount++] = operator;
-        }
-
-        private int larger(int length) {
-            if (length >= GrowingList.MAX_CAPACITY) {
-                throw new LimitExceeded(LimitExceeded.Kind.MEMORY,
-                        "a formula nests more than " + GrowingList.MAX_CAPACITY + " operators");
-            }
-            return length == 0 ? FIRST_STACK : (int) Math.min(GrowingList.MAX_CAPACITY, 2L * length);
-        }
-    }
-
-    /** The accounted bytes of a slot of the operator stack: the operator and its position's slot. */
-    static final long OPERATOR_SLOT_BYTES = 4 + 8;
-    /** The accounted bytes of a slot of the operand stack. */
-    static final long OPERAND_SLOT_BYTES = 4;
-    /** The first capacity of each stack. */
-    static final int FIRST_STACK = 16;
-
-    private static final int NOT = 0;
-    private static final int AND = 1;
-    private static final int OR = 2;
-    private static final int GROUP = 3;
 
     // ------------------------------------------------------------------ members and clauses
 
