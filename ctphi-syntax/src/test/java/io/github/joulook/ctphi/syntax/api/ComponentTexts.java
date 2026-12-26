@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.Diagnostic;
+import io.github.joulook.ctphi.core.api.InvalidDeclaration;
+import io.github.joulook.ctphi.core.api.ModelDeclaration;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -49,13 +51,22 @@ final class ComponentTexts {
         }
     }
 
-    /** Returns the diagnostics of one file named {@code file}, in the order of the sink. */
+    /**
+     * Reads one file named {@code file} and, if it was read to its end, makes a network of it alone.
+     * Returns the diagnostics in the order of the sink.
+     */
     static List<Diagnostic> sink(String file, byte[] bytes) {
         Budget budget = Budget.unlimited();
         List<Diagnostic> found = new ArrayList<>();
         try (ComponentFile read = read(file, bytes, budget, found)) {
             assertEquals(found.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR), read.hasError());
             assertEquals(!read.hasError(), read.automaton().isPresent());
+            if (read.parsed()) {
+                ModelDeclaration network = NetworkStep.run(List.of(read), "system", budget, found::add);
+                assertEquals(found.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR),
+                        network instanceof InvalidDeclaration);
+                network.close();
+            }
         }
         assertEquals(0, budget.accountedMemory(), "everything is given back");
         return found;

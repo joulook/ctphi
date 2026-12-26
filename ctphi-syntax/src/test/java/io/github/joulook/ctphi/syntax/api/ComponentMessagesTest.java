@@ -16,6 +16,7 @@
 
 package io.github.joulook.ctphi.syntax.api;
 
+import static io.github.joulook.ctphi.syntax.api.ComponentTexts.check;
 import static io.github.joulook.ctphi.syntax.api.ComponentTexts.checkMessages;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -37,8 +38,29 @@ class ComponentMessagesTest {
                 "E-TG-PRODUCT 1:8 this is a Kronos-generated product file; give the component .tg files instead");
         checkMessages("#foo 3 bar loc: 0", "E-TG-DIRECTIVE 1:1 unsupported directive '#foo'");
         checkMessages("loc: x", "E-TG-SYNTAX 1:6 expected a number, found 'x'" + SUBSET);
+        checkMessages("loc: 0 %", "E-TG-SYNTAX 1:8 expected 'invar:', 'loc:', 'prop:', 'state:', 'trans:', and 1 more,"
+                + " found character U+0025" + SUBSET);
         checkMessages("#foo a.b loc: 0", "E-TG-DIRECTIVE 1:1 unsupported directive '#foo'",
                 "E-TG-SYNTAX 1:7 expected a directive or a section, found character U+002E" + SUBSET);
+    }
+
+    @Test
+    void anEncodingErrorNamesTheByte() {
+        for (String[] input : new String[][] {{"loc: 0 /* \u00C3\u00A9\u00FF */", "1:12", "0xFF"},
+                {"loc: 0 \u00C3\u0028", "1:8", "0xC3"}}) {
+            assertEquals(List.of("E-TG-ENCODING " + input[1] + " the file is not valid UTF-8: byte " + input[2]),
+                    ComponentTexts.sink("A.tg", ComponentTexts.raw(input[0])).stream().map(ComponentTexts::whole)
+                            .toList());
+        }
+    }
+
+    @Test
+    void theFindingsOfTheEndOfAFileComeInAFixedOrder() {
+        assertEquals(List.of("E-TG-INIT 1:38", "E-TG-LOC 1:69", "W-TG-COUNT 1:28", "W-TG-COUNT 1:20",
+                "W-TG-COUNT 1:9", "W-TG-SYNC-UNUSED 1:36"),
+                ComponentTexts.sink("A.tg", ComponentTexts.raw(
+                        "#clocks 2 x #trans 5 #locs 9 #sync a loc: 1 trans: TRUE => ; ; goto 7")).stream()
+                        .map(ComponentTexts::brief).toList());
     }
 
     @Test
@@ -116,20 +138,26 @@ class ComponentMessagesTest {
 
     @Test
     void severalChannelsOfAnEdgeAreNamedInTheOrderOfTheEdge() {
-        checkMessages("#sync a b loc: 0 trans: TRUE => a b ; ; goto 0", "E-TG-SYNC-MULTI 1:35 edge carries"
-                + " synchronisation labels a, b; an edge may synchronise on one label only (network-model)");
+        check("#sync a b loc: 0 trans: TRUE => a b ; ; goto 0", "E-TG-SYNC-ALONE 1:7", "E-TG-SYNC-ALONE 1:9",
+                "E-TG-SYNC-MULTI 1:35");
+        assertEquals("E-TG-SYNC-MULTI 1:35 edge carries synchronisation labels a, b; an edge may synchronise on one"
+                + " label only (network-model)", ComponentTexts.whole(ComponentTexts.sorted(ComponentTexts.raw(
+                        "#sync a b loc: 0 trans: TRUE => a b ; ; goto 0")).get(2)));
         String multi = "E-TG-SYNC-MULTI 1:53 edge carries synchronisation labels a, b, c, d, e, and 1 more;"
                 + " an edge may synchronise on one label only (network-model)";
         String input = "#sync a b c d e f loc: 0 trans: TRUE => a x x a x x b a c c d e f ; ; goto 0";
-        checkMessages(input, "W-TG-LIST-DUP 1:45 label 'x' is written twice on this edge",
+        List<String> ofTheEdge = List.of("W-TG-LIST-DUP 1:45 label 'x' is written twice on this edge",
                 "W-TG-LIST-DUP 1:47 label 'a' is written twice on this edge",
                 "W-TG-LIST-DUP 1:49 label 'x' is written twice on this edge",
                 "W-TG-LIST-DUP 1:51 label 'x' is written twice on this edge", multi,
                 "W-TG-LIST-DUP 1:55 label 'a' is written twice on this edge",
                 "W-TG-LIST-DUP 1:59 label 'c' is written twice on this edge");
-        List<Integer> columns = ComponentTexts.sink("A.tg", input.getBytes(StandardCharsets.UTF_8)).stream()
-                .map(Diagnostic::column).toList();
-        assertEquals(List.of(45, 47, 49, 51, 53, 55, 59), columns, "the order of the sink is that of the positions");
+        List<Diagnostic> found = ComponentTexts.sink("A.tg", input.getBytes(StandardCharsets.UTF_8));
+        assertEquals(ofTheEdge, found.stream().limit(7).map(ComponentTexts::whole).toList(),
+                "the order of the sink is that of the positions");
+        assertEquals(List.of("E-TG-SYNC-ALONE 1:7", "E-TG-SYNC-ALONE 1:9", "E-TG-SYNC-ALONE 1:11",
+                "E-TG-SYNC-ALONE 1:13", "E-TG-SYNC-ALONE 1:15", "E-TG-SYNC-ALONE 1:17"),
+                found.stream().skip(7).map(ComponentTexts::brief).toList(), "then come the checks across files");
     }
 
     @Test

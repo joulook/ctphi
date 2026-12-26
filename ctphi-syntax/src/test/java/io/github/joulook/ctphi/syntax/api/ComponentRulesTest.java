@@ -28,6 +28,21 @@ import org.junit.jupiter.api.Test;
 class ComponentRulesTest {
 
     @Test
+    void aReservedWordIsNoNameAndTakesOnlyTheFindingsAtItsOwnPlace() {
+        check("#sync fresh b loc: 0 trans: TRUE => fresh b ; ; goto 0", "E-TG-RESERVED 1:7",
+                "E-TG-SYNC-ALONE 1:13", "E-TG-RESERVED 1:37");
+        check("#sync fresh b c loc: 0 trans: TRUE => b fresh c ; ; goto 0", "E-TG-RESERVED 1:7",
+                "E-TG-SYNC-ALONE 1:13", "E-TG-SYNC-ALONE 1:15", "E-TG-RESERVED 1:41", "E-TG-SYNC-MULTI 1:47");
+        check("loc: 0 invar: fresh > 1", "E-TG-RESERVED 1:15");
+        check("loc: 0 invar: fresh > -1", "E-TG-RESERVED 1:15", "E-TG-CONST 1:23");
+        check("#clocks x loc: 0 trans: fresh - x < 1 => a ; ; goto 0", "E-TG-RESERVED 1:25");
+        check("#clocks x loc: 0 trans: fresh - x < -1 => a ; ; goto 0", "E-TG-RESERVED 1:25");
+        check("loc: 0 trans: TRUE < 3 => a ; ; goto 0", "E-TG-SYNTAX 1:20 '<'");
+        check("#clocks x loc: 0 trans: x - TRUE < 1 => a ; ; goto 0", "E-TG-DIAGONAL 1:25", "E-TG-RESERVED 1:29");
+        check("#clocks 2 fresh x loc: 0", "E-TG-RESERVED 1:11");
+    }
+
+    @Test
     void theWordsOfTheStructureEndAListOfNames() {
         check("loc: 0 trans: TRUE => a ; goto 0", "E-TG-SYNTAX 1:27 'goto'");
         check("loc: 0 trans: TRUE => a goto 0", "E-TG-SYNTAX 1:25 'goto'");
@@ -44,9 +59,7 @@ class ComponentRulesTest {
         check("loc: 0 trans: TRUE => a ; TRUE := 0 ; goto 0", "E-TG-RESERVED 1:27");
         check("#clocks fresh fresh loc: 0", "E-TG-RESERVED 1:9", "E-TG-RESERVED 1:15");
         check("#clocks fresh loc: 0 invar: fresh <= 1", "E-TG-RESERVED 1:9", "E-TG-RESERVED 1:29");
-        check("loc: 0 invar: fresh > 1", "E-TG-RESERVED 1:15");
         check("loc: 0 trans: TRUE => a ; fresh := 1 ; goto 0", "E-TG-RESERVED 1:27");
-        check("#clocks x loc: 0 trans: fresh - x < 1 => a ; ; goto 0", "E-TG-RESERVED 1:25");
         check("loc: 0 trans: TRUE => fresh fresh ; ; goto 0", "E-TG-RESERVED 1:23", "E-TG-RESERVED 1:29");
         check("loc: 0 trans: TRUE => a ; RESET{ fresh %", "E-TG-RESERVED 1:34", "E-TG-SYNTAX 1:40 character U+0025");
     }
@@ -159,6 +172,29 @@ class ComponentRulesTest {
         check("loc: 0 trans: TRUE => a a ; ; goto 0", "W-TG-LIST-DUP 1:25");
         check("loc: 0 prop: P Q P", "W-TG-LIST-DUP 1:18");
         check("loc: 0 loc: 00", "E-TG-LOC 1:13");
+    }
+
+    /** The example of the documentation. */
+    static final String EXAMPLE = """
+                #locs 2
+                #trans 2
+                #clocks 1 x
+                #sync open
+                loc: 0
+                  prop: Closed
+                  invar: TRUE
+                  trans:
+                    x >= 2 => open ; RESET{ x } ; goto 1
+                loc: 1
+                  prop: Open
+                  invar: x <= 5
+                  trans:
+                    x = 5 => close ; ; goto 0
+                """;
+
+    @Test
+    void theExampleOfTheDocumentationNeedsAPartner() {
+        check(EXAMPLE, "E-TG-SYNC-ALONE 4:7");
     }
 
     @Test

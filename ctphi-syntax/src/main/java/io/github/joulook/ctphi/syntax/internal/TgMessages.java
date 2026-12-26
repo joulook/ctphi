@@ -75,6 +75,19 @@ final class TgMessages {
     /** A warning: a label or proposition written twice in one list. */
     static final String LIST_DUP = "W-TG-LIST-DUP";
 
+    /** A clock that two components declare. */
+    static final String CLOCK_DUP = "E-TG-CLOCK-DUP";
+    /** A label that three or more components synchronise on. */
+    static final String SYNC_ARITY = "E-TG-SYNC-ARITY";
+    /** A label that one component synchronises on and another uses without declaring it. */
+    static final String SYNC_MIXED = "E-TG-SYNC-MIXED";
+    /** A label that only one component synchronises on, and uses. */
+    static final String SYNC_ALONE = "E-TG-SYNC-ALONE";
+    /** A warning: a label of several components that none synchronises on. */
+    static final String LOCAL_SHARED = "W-TG-LOCAL-SHARED";
+    /** A name that is a proposition and a label. */
+    static final String NAME_CLASH = "E-TG-NAME-CLASH";
+
     private TgMessages() {
     }
 
@@ -336,6 +349,98 @@ final class TgMessages {
      */
     static String propositionTwice(String proposition) {
         return "'" + Messages.name(proposition) + "' is written twice in this prop: list";
+    }
+
+    /**
+     * Returns the message of a component name that an earlier file has.
+     *
+     * @param component the name
+     * @param firstFile the path of the earlier file, written whole
+     * @return the message
+     */
+    static String componentTwice(String component, String firstFile) {
+        return "component name '" + Messages.name(component) + "' is used twice; the first file is " + firstFile;
+    }
+
+    /**
+     * Returns the message of a clock that an earlier component declares.
+     *
+     * @param clock the clock
+     * @param first the name of the first component that declares it
+     * @param later the name of the later one
+     * @return the message
+     */
+    static String clockTwice(String clock, String first, String later) {
+        return "clock '" + Messages.name(clock) + "' is declared by components " + Messages.name(first) + " and "
+                + Messages.name(later)
+                + "; Kronos clocks are private and ctphi does not rename them; rename one";
+    }
+
+    /**
+     * Returns the message of a label that three or more components synchronise on.
+     *
+     * @param label the label
+     * @param components the first of them, at most {@value Messages#LIST_LIMIT}, cut
+     * @param more how many there are besides
+     * @return the message
+     */
+    static String syncArity(String label, String[] components, long more) {
+        return "label '" + Messages.name(label) + "' is declared in #sync by " + list(components, more)
+                + "; ctphi supports synchronisation of exactly two components (binary handshake, network-model)";
+    }
+
+    /**
+     * Returns the message of a label that a component uses and only others declare.
+     *
+     * @param label the label
+     * @param declarer the name of the first component that declares it
+     * @param user the name of the component that uses it
+     * @return the message
+     */
+    static String syncMixed(String label, String declarer, String user) {
+        String cut = Messages.name(user);
+        return "label '" + Messages.name(label) + "' is declared in #sync by " + Messages.name(declarer)
+                + " but used without declaration in " + cut + "; declare it in #sync of " + cut + " or rename it";
+    }
+
+    /**
+     * Returns the message of a label that only one component synchronises on, and uses.
+     *
+     * @param label the label
+     * @param component the name of the component
+     * @return the message
+     */
+    static String syncAlone(String label, String component) {
+        String cut = Messages.name(label);
+        return "label '" + cut + "' is declared in #sync only by " + Messages.name(component)
+                + " and is used on an edge; Kronos's prose description would block the edge, its formal product"
+                + " definition would let it move alone; declare a partner or remove " + cut + " from #sync";
+    }
+
+    /**
+     * Returns the message of a label of several components that none synchronises on.
+     *
+     * @param label the label
+     * @param components the first of them, at most {@value Messages#LIST_LIMIT}, cut
+     * @param more how many there are besides
+     * @return the message
+     */
+    static String localShared(String label, String[] components, long more) {
+        return "label '" + Messages.name(label) + "' is used in components " + list(components, more)
+                + " and declared in no #sync; it is one event of the network";
+    }
+
+    /**
+     * Returns the message of a name that is a proposition and a label.
+     *
+     * @param name the name
+     * @param proposer the name of the first component with a location that has it
+     * @param user the name of the first component with an edge that has it
+     * @return the message
+     */
+    static String nameClash(String name, String proposer, String user) {
+        return "'" + Messages.name(name) + "' is used as a location proposition in component "
+                + Messages.name(proposer) + " and as an edge label in component " + Messages.name(user);
     }
 
     /** Returns the items, joined with commas, and the number of the others if there are any. */
