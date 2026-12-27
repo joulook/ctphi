@@ -89,4 +89,17 @@ class ParserConstructionTest {
         // The parser closes what it owns; a reservation without an owner would stay accounted.
         assertEquals(0, budget.accountedMemory());
     }
+
+    @Test
+    void anErrorMakingTheDeclarationOfAnInvalidNetworkClosesItsReservation() throws IOException {
+        Budget budget = Budget.unlimited();
+        String text = "network N { events a, a; clocks ; automaton A { location l; init l; } }\n";
+        try (CtmParser parser = new CtmParser(bytes(text), "m.ctm", budget, d -> { })) {
+            List<String> seen = failAt("invalid network");
+            OutOfMemoryError error = assertThrows(OutOfMemoryError.class, parser::parse);
+            assertEquals("injected", error.getMessage());
+            assertEquals(List.of("invalid network"), seen);
+        }
+        assertEquals(0, budget.accountedMemory());
+    }
 }
