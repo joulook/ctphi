@@ -342,6 +342,13 @@ class ModelReaderTest {
     }
 
     @Test
+    void theBracesAfterAStateMayBeEmpty() throws IOException {
+        assertEquals(List.of(), diagnostics("dtg M { events a; state q {}; edge q -> q [0,1]; init q; }"));
+        assertEquals(List.of("1:28 E-CTM-SYNTAX expected '}', a location or a name, found ';'"),
+                diagnostics("dtg M { events a; state q {;"));
+    }
+
+    @Test
     void encodingAndLexicalErrorsHaveTheirOwnCodesAndPositions() throws IOException {
         assertEquals(List.of("1:41 E-CTM-SYNTAX expected ',' or '}', found '@'"),
                 diagnostics("dtg M { events ; props p; state q {Left @ 0}; init q; }"));

@@ -270,7 +270,7 @@ final class CtmParser extends Parser {
             if (atWord("props")) {
                 next();
                 do {
-                    graph.proposition(pname());
+                    graph.proposition(pname(TokenKind.LOCATION.description()));
                 } while (accept(TokenKind.COMMA));
                 endOfList(TokenKind.SEMICOLON);
                 if (!atWord("state")) {
@@ -313,10 +313,13 @@ final class CtmParser extends Parser {
         try {
             if (accept(TokenKind.LEFT_BRACE)) {
                 if (kind() != TokenKind.RIGHT_BRACE) {
-                    do {
+                    elements += graph.chargeLabelElement(tokens.textLength());
+                    label.add(pname(TokenKind.LOCATION.description(), TokenKind.RIGHT_BRACE.description()));
+                    // After a comma the list cannot end: only a location or a name may follow.
+                    while (accept(TokenKind.COMMA)) {
                         elements += graph.chargeLabelElement(tokens.textLength());
-                        label.add(pname());
-                    } while (accept(TokenKind.COMMA));
+                        label.add(pname(TokenKind.LOCATION.description()));
+                    }
                     endOfList(TokenKind.RIGHT_BRACE);
                 } else {
                     next();
@@ -374,9 +377,10 @@ final class CtmParser extends Parser {
 
     /**
      * Takes a proposition name: a name, or a location token, whose number is then written in
-     * decimal without leading zeros.
+     * decimal without leading zeros. {@code alternatives} are the tokens besides a name that the
+     * grammar admits here, the location among them.
      */
-    private Spelled pname() throws SyntaxError, IOException, EncodingError {
+    private Spelled pname(String... alternatives) throws SyntaxError, IOException, EncodingError {
         if (kind() == TokenKind.LOCATION) {
             checkDigits();
             String text = tokens.text();
@@ -388,7 +392,7 @@ final class CtmParser extends Parser {
             next();
             return location;
         }
-        Name name = name(TokenKind.LOCATION.description());
+        Name name = name(alternatives);
         return new Spelled(name.text(), name.position(), isReserved(name));
     }
 
