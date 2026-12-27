@@ -1,0 +1,23 @@
+#locs 3
+#trans 4
+#clocks X5 Z5
+#sync SEVENT TEVENT
+
+loc: 0
+prop: TSOURCE
+invar: TRUE
+trans:
+TRUE => SEVENT ; RESET{ X5 } ; goto 1
+TRUE => TEVENT ; RESET{ Z5 } ; goto 2
+
+loc: 1
+prop: TTARGET
+invar: X5 <= 15
+trans:
+X5 >= 0 => TEVENT ; ; goto 0
+
+loc: 2
+invar: Z5 <= 0
+trans:
+TRUE => TAU ; ; goto 0
+

@@ -1,0 +1,137 @@
+group Delay Constraint
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 4 edges 4
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+network accepted clocks 12 channels 5 events 26 props 18
+group Delay Constraint (another copy)
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 4 edges 4
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+network accepted clocks 12 channels 5 events 26 props 18
+group Delay Constraint (copy)
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 4 edges 4
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+network accepted clocks 12 channels 5 events 26 props 18
+group ECU
+file ECU_A.tg locations 3 edges 3
+file ECU_B.tg locations 3 edges 3
+file ECU_C.tg locations 3 edges 9
+network accepted clocks 6 channels 2 events 9 props 9
+group From Uppaal
+file TS.tg locations 3 edges 4
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 4 edges 4
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+diag swcB.tg 10:12 W-TG-LOCAL-SHARED
+diag swcB.tg 16:12 W-TG-LOCAL-SHARED
+diag swcC.tg 25:9 W-TG-LOCAL-SHARED
+network accepted clocks 12 channels 7 events 10 props 20
+group METRO
+file swcA.tg locations 5 edges 5
+file swcB.tg locations 3 edges 6
+diag swcB.tg 3:9 W-TG-COUNT
+network accepted clocks 4 channels 2 events 7 props 8
+group Order Constraint
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 5 edges 5
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+network accepted clocks 12 channels 5 events 27 props 18
+group PC/Delay Constraint
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 4 edges 4
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+network accepted clocks 12 channels 5 events 26 props 18
+group PC/Delay Constraint (Abstract)
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 4 edges 4
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+diag swcA.tg 4:16 W-TG-SYNC-UNUSED
+network accepted clocks 12 channels 6 events 26 props 18
+group PC/From Uppaal
+file TS.tg locations 3 edges 4
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 4 edges 4
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+diag swcB.tg 10:12 W-TG-LOCAL-SHARED
+diag swcB.tg 16:12 W-TG-LOCAL-SHARED
+diag swcC.tg 25:9 W-TG-LOCAL-SHARED
+network accepted clocks 12 channels 7 events 10 props 20
+group PC/METRO
+file swcA.tg locations 5 edges 5
+file swcB.tg locations 3 edges 6
+diag swcB.tg 3:9 W-TG-COUNT
+network accepted clocks 4 channels 2 events 7 props 8
+group PC/METRO1
+file swcA.tg locations 5 edges 5
+file swcB.tg locations 3 edges 8
+diag swcB.tg 3:9 W-TG-COUNT
+network accepted clocks 4 channels 2 events 7 props 8
+group PC/METRO2
+file swcA.tg locations 5 edges 5
+file swcB.tg locations 3 edges 6
+diag swcB.tg 3:9 W-TG-COUNT
+network accepted clocks 4 channels 2 events 7 props 8
+group PC/Order Constraint
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 5 edges 5
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+network accepted clocks 12 channels 5 events 27 props 18
+group PC/Order Constraint (Abstract)
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 5 edges 5
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+file tc.tg locations 2 edges 2
+network accepted clocks 13 channels 7 events 27 props 18
+group PC/Reaction Constraint
+file TC.tg locations 3 edges 9
+file swcA.tg locations 5 edges 5
+file swcB.tg locations 5 edges 9
+file swcC.tg locations 5 edges 9
+network accepted clocks 10 channels 5 events 17 props 18
+group PC/Reaction Constraint (copy)
+file swcA.tg locations 5 edges 5
+file swcB.tg locations 5 edges 9
+file swcC.tg locations 5 edges 9
+network accepted clocks 9 channels 2 events 15 props 15
+group PC/Strong Delay Constraint
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 5 edges 5
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+network accepted clocks 12 channels 5 events 27 props 18
+group PC/Strong Delay Constraint (Abstract)
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 5 edges 5
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+file tc.tg locations 2 edges 2
+network accepted clocks 13 channels 7 events 27 props 18
+group Strong Delay Constraint
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 5 edges 5
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+network accepted clocks 12 channels 5 events 27 props 18
+group Strong Delay Constraint (without Jitter)
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 5 edges 5
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+network accepted clocks 12 channels 5 events 27 props 18
+group Very Simple Strong Delay
+file swcA.tg locations 4 edges 4
+file swcB.tg locations 5 edges 5
+file swcC.tg locations 12 edges 20
+file swcD.tg locations 8 edges 12
+network accepted clocks 12 channels 5 events 27 props 18

@@ -33,6 +33,7 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -71,12 +72,22 @@ import java.util.List;
  * one property file, and writes the diagnostics of the step across the files of each group, as
  * {@link ReaderDump#group} describes, each group followed by a line {@code end}.
  *
+ * <p>{@code components}: reads one path of a {@code .tg} file per line and writes the canonical dump of
+ * what the reader makes of each, as {@link ComponentDump} describes, each followed by a line {@code end}.
+ *
+ * <p>{@code networks}: reads one group of paths of {@code .tg} files per line, separated by tabs, and
+ * writes the dump of the files and of their network, as {@link ComponentDump#network} describes, each
+ * group followed by a line {@code end}.
+ *
  * <p>A number is written in ASCII decimal digits without a sign or leading zeros. Input that is not
  * of this form, such as a malformed number, a second {@code label} line for one state or a line
  * outside a block, is refused with one line on standard error and exit status 1; a wrong command
  * line gives exit status 2.
  */
 public final class Testkit {
+
+    private static final List<String> COMMANDS = List.of("graphs", "reports", "readers", "groups", "components",
+            "networks");
 
     /** The largest number of states of one graph: the adapter is meant for small graphs. */
     private static final int MAX_STATES = 1_000_000;
@@ -106,8 +117,8 @@ public final class Testkit {
      * @return the exit status: 0, 1 for refused input, 2 for a wrong command line
      */
     static int run(String[] args, InputStream input, PrintStream output, PrintStream errors) {
-        if (args.length != 1 || !List.of("graphs", "reports", "readers", "groups").contains(args[0])) {
-            errors.println("usage: Testkit graphs|reports|readers|groups < input");
+        if (args.length != 1 || !COMMANDS.contains(args[0])) {
+            errors.println("usage: Testkit " + String.join("|", COMMANDS) + " < input");
             return 2;
         }
         BufferedReader in = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
@@ -115,8 +126,8 @@ public final class Testkit {
         if (args[0].equals("reports")) {
             return reports(in, out, errors);
         }
-        if (args[0].equals("readers") || args[0].equals("groups")) {
-            return readers(in, out, errors, args[0].equals("groups"));
+        if (!args[0].equals("graphs")) {
+            return readers(in, out, errors, args[0]);
         }
         int lineNumber = 0;
         try {
@@ -153,24 +164,27 @@ public final class Testkit {
     }
 
     /**
-     * Runs the {@code readers} command, one path per line, or the {@code groups} command, one group
-     * of paths per line separated by tabs; each dump is followed by {@code end}.
+     * Runs one of the commands that dump what the readers make of files, with one path, or for
+     * {@code groups} and {@code networks} one group of paths separated by tabs, on each line; each
+     * dump is followed by {@code end}.
      */
-    private static int readers(BufferedReader in, PrintStream out, PrintStream errors, boolean groups) {
+    private static int readers(BufferedReader in, PrintStream out, PrintStream errors, String command) {
         try {
             for (String line = in.readLine(); line != null; line = in.readLine()) {
                 if (line.isEmpty()) {
                     continue;
                 }
                 List<String> lines = new ArrayList<>();
-                if (groups) {
-                    List<java.nio.file.Path> paths = new ArrayList<>();
-                    for (String path : line.split("\t")) {
-                        paths.add(java.nio.file.Path.of(path));
-                    }
-                    ReaderDump.group(paths, lines);
-                } else {
-                    ReaderDump.dump(java.nio.file.Path.of(line), lines);
+                List<Path> paths = new ArrayList<>();
+                for (String path : command.equals("groups") || command.equals("networks") ? line.split("\t")
+                        : new String[] {line}) {
+                    paths.add(Path.of(path));
+                }
+                switch (command) {
+                    case "readers" -> ReaderDump.dump(paths.get(0), lines);
+                    case "groups" -> ReaderDump.group(paths, lines);
+                    case "components" -> ComponentDump.dump(paths.get(0), lines);
+                    default -> ComponentDump.network(paths, lines);
                 }
                 lines.forEach(out::println);
                 out.println("end");

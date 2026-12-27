@@ -22,6 +22,15 @@ run then ends abnormally, usually with an internal error (exit code 6), and no r
 guaranteed. No fixed margin is promised: more room between the limit and the heap size reduces
 this risk but does not exclude it.
 
+Very large arrays need more room under G1, usually the default collector of the JVM. G1 stores
+such an array in heap regions of its own and rounds its size up to whole regions; ctphi accounts
+only for the array itself. An input that makes very large arrays, for example a component with
+more than a hundred thousand edges, can therefore keep noticeably more heap than ctphi accounts:
+about 1.7 times as much in one measured case, where the heap ran out well before the limit was
+reached. For such inputs, give the heap about twice the memory limit, or choose another collector,
+for example with `JAVA_OPTS="-XX:+UseParallelGC -Xmx4g"`; under the parallel collector the
+measured runs of that case ended at the limit. As above, no margin is guaranteed.
+
 ## Length of an input argument
 
 A model or property argument whose text, as given on the command line, is longer than 4096
@@ -37,8 +46,13 @@ rejected and the run ends with exit code 4, unless a failure with a higher exit 
 
 ## Names in messages
 
-A diagnostic's message quotes a name from an input (a model, declaration, check, event,
-proposition, state or label element, or a `--check` id) with at most 32 code points: a longer name
-is shown as its first 32 code points followed by `...`. For a name read from an input file, the
-position of the diagnostic identifies the name in the file. A `--check` id has no position in a
-file: it is the id given on the command line. Numbers and paths in messages are written whole.
+A diagnostic's message quotes a name from an input (a model, component, declaration, check, clock,
+event, label, proposition, state or label element, or a `--check` id) with at most 32 code points: a
+longer name is shown as its first 32 code points followed by `...`. For a name read from an input
+file, the position of the diagnostic identifies the name in the file. A `--check` id has no position
+in a file: it is the id given on the command line.
+
+Numeric values and paths in messages are written whole. Other text that a message quotes from an
+input is shortened in the same way as a name. This includes the unexpected token of a syntax error,
+also if it is a number, and a numeric spelling that a component file may not use, such as `-3` or
+`2.5`.

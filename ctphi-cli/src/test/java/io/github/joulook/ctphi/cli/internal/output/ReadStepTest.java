@@ -145,7 +145,8 @@ class ReadStepTest {
                 before.add(probe.accountedMemory());
                 sizes.add(RunContext.diagnosticBytes(diagnostic));
                 context.diagnostic(diagnostic);
-            }, List.of(model.toString()), property.toString(), null, false, LEVEL_DTG_CHECKS);
+            }, List.of(model.toString()), property.toString(), ReadStep.NETWORK_NAME, null, false,
+                    LEVEL_DTG_CHECKS);
         } finally {
             context.release();
         }

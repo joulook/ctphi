@@ -129,7 +129,10 @@ groups of a hyphen and upper-case letters or digits, for example `W-TG-COUNT`. L
 count from 1, up to 2^31 - 1; a line is given only with a file, a column only with a line. A
 message quotes a name taken from an input with at most 32 code points: a longer name is cut after
 its first 32 code points, never inside a character, and followed by `...` (inside the quotes when
-the message quotes the name). Numbers and paths in a message are written whole.
+the message quotes the name). Numeric values and paths in a message are written whole. Other text
+quoted from an input is cut in the same way as a name. This includes the unexpected token of a syntax
+error, also if it is a number, and a numeric spelling that a component file may not use, such as `-3`
+or `2.5`.
 
 Three codes have a fixed meaning; other codes may appear.
 
@@ -496,7 +499,7 @@ can have written a report that a restriction refuses. The restrictions made so f
 
 - The paths of all inputs of a report are pairwise distinct (section 3, `inputs`); earlier drafts
   required this of the certificates only.
-- A name taken from an input and quoted in a diagnostic's message (a model, declaration, check,
-  event, proposition, state or label element, or a `--check` id) has at most 32 code points; a
-  longer name is written as its first 32 code points followed by `...` (section 3, Diagnostics).
-  Earlier drafts quoted names whole.
+- A name taken from an input and quoted in a diagnostic's message (a model, component, declaration,
+  check, clock, event, label, proposition, state or label element, or a `--check` id) has at most 32
+  code points; a longer name is written as its first 32 code points followed by `...` (section 3,
+  Diagnostics). Earlier drafts quoted names whole.

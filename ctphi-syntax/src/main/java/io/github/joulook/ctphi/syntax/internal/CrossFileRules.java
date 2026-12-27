@@ -28,6 +28,7 @@ import io.github.joulook.ctphi.core.api.InvalidDeclaration;
 import io.github.joulook.ctphi.core.api.Member;
 import io.github.joulook.ctphi.core.api.ModelDeclaration;
 import io.github.joulook.ctphi.core.api.Name;
+import io.github.joulook.ctphi.core.api.NetworkDeclaration;
 import io.github.joulook.ctphi.core.api.Position;
 import io.github.joulook.ctphi.core.api.PropertyTerm;
 import io.github.joulook.ctphi.core.api.Reservation;
@@ -51,6 +52,9 @@ import java.util.Set;
  * none here; a name declared as a proposition in a place that needs an event gets only the
  * diagnostic that says so; a check whose model is not resolved, or whose model is a declaration
  * this build does not implement, gets nothing beyond the diagnostic of its {@code on}.
+ *
+ * <p>For a network the rules that look only at the kind of the model apply. Its names are not looked
+ * up, and dense time is written for networks.
  *
  * <p>Accounting, each map or set charged an allowance for its tables of 416 bytes once and each
  * family through one charging method: per distinct declaration name 96 bytes for its map entry
@@ -171,7 +175,8 @@ public final class CrossFileRules {
                 failed = false;
                 ModelDeclaration model = resolve(declaration.check(), declared, names);
                 models[index] = model;
-                if (model instanceof DtgDeclaration || model instanceof InvalidDeclaration) {
+                if (model instanceof DtgDeclaration || model instanceof InvalidDeclaration
+                        || model instanceof NetworkDeclaration) {
                     names(declaration.check(), model);
                 }
                 errors[index] = declaration.hasError() || failed;
@@ -240,7 +245,7 @@ public final class CrossFileRules {
                     event(pair.f(), model);
                 } else if (option instanceof CheckOption.Time time && !timeSeen) {
                     timeSeen = true;
-                    if (time.mode() == CheckOption.Time.Mode.DENSE) {
+                    if (time.mode() == CheckOption.Time.Mode.DENSE && !isNetwork(model)) {
                         error(time.modePosition(), Messages.CTP_DENSE,
                                 Messages.denseNeedsNetwork(checkName, model.name().text(), model.kind().keyword()));
                     }
@@ -327,9 +332,14 @@ public final class CrossFileRules {
         }
     }
 
-    /** Checks a name in a place that needs an event of the model. */
+    /** Tells whether a model is a network, in which names are not looked up yet. */
+    private static boolean isNetwork(ModelDeclaration model) {
+        return model.kind() == ModelDeclaration.Kind.NETWORK;
+    }
+
+    /** Checks a name in a place that needs an event of the model; names of a network are not checked. */
     private void event(Name name, ModelDeclaration model) {
-        if (Parser.isReserved(name)) {
+        if (Parser.isReserved(name) || isNetwork(model)) {
             return;
         }
         int number = lookup(name.text(), model);
@@ -342,9 +352,9 @@ public final class CrossFileRules {
         }
     }
 
-    /** Checks a proposition atom: an event or a proposition of the model. */
+    /** Checks a proposition atom: an event or a proposition of the model; those of a network are not checked. */
     private void proposition(String text, Name name, Position position, ModelDeclaration model) {
-        if (name != null && Parser.isReserved(name)) {
+        if (name != null && Parser.isReserved(name) || isNetwork(model)) {
             return;
         }
         if (lookup(text, model) < 0) {

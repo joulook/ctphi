@@ -224,7 +224,7 @@ class ReadStepAccountingTest {
         withNull.add(null);
         seen.set(null);
         NullPointerException refused = assertThrows(NullPointerException.class, () -> ReadStep.run(context,
-                context::diagnostic, withNull, property.toString(), null, false, LEVEL_READER));
+                context::diagnostic, withNull, property.toString(), ReadStep.NETWORK_NAME, null, false, LEVEL_READER));
         assertEquals("modelPaths[1]", refused.getMessage());
         assertEquals(null, seen.get(), "the list is refused before the step reads anything");
         assertEquals(before, budget.accountedMemory(), "nothing is read");
@@ -237,8 +237,8 @@ class ReadStepAccountingTest {
         RunContext context = new RunContext(Report.Kind.CHECK, "test", ReadStepRoutes.inputs(models, property),
                 budget);
         try {
-            ReadStep.Outcome outcome = ReadStep.run(context, context::diagnostic, paths, property.toString(), null,
-                    false, LEVEL_READER);
+            ReadStep.Outcome outcome = ReadStep.run(context, context::diagnostic, paths, property.toString(),
+                    ReadStep.NETWORK_NAME, null, false, LEVEL_READER);
             long held = budget.accountedMemory();
             outcome.close();
             assertFalse(outcome.hasError());
@@ -312,7 +312,7 @@ class ReadStepAccountingTest {
             ReadStep.Outcome outcome = ReadStep.run(context, diagnostic -> {
                 context.diagnostic(diagnostic);
                 contextBytes[0] += RunContext.diagnosticBytes(diagnostic);
-            }, paths, property.toString(), selection, false, LEVEL_DTG_CHECKS);
+            }, paths, property.toString(), ReadStep.NETWORK_NAME, selection, false, LEVEL_DTG_CHECKS);
             contextBytes[0] += (models.size() + 1) * (RunContext.OBJECT_BYTES + RunContext.text("0".repeat(64)));
             long held;
             long own;
@@ -451,8 +451,8 @@ class ReadStepAccountingTest {
         RunContext context = new RunContext(Report.Kind.CHECK, "test",
                 ReadStepRoutes.inputs(List.of(model), property), budget);
         try {
-            ReadStep.run(context, context::diagnostic, List.of(model.toString()), property.toString(), null, false,
-                    LEVEL_READER).close();
+            ReadStep.run(context, context::diagnostic, List.of(model.toString()), property.toString(),
+                    ReadStep.NETWORK_NAME, null, false, LEVEL_READER).close();
         } finally {
             context.release();
         }

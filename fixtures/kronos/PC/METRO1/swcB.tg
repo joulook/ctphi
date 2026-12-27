@@ -1,0 +1,29 @@
+#locs 3
+#trans 8
+#clocks 2 Y2
+#sync GETDATA RUNME
+
+loc: 0
+prop: START2
+invar: TRUE
+trans:
+TRUE => RUNME ; RESET{ Y2 } ; goto 1
+TRUE => GETDATA ; ; goto 0
+
+loc: 1
+prop: TRIGGERED2
+invar: Y2 <= 4
+trans:
+Y2 >= 4  => TAU_B_1 ; RESET{ Y2 } ; goto 2
+TRUE => GETDATA ; ; goto 1
+TRUE => RUNME ; ; goto 1
+
+loc: 2
+prop: TARGET
+invar: Y2 <= 0
+trans:
+TRUE => TAU_B_2 ; ; goto 0
+TRUE => GETDATA ; ; goto 2
+TRUE => RUNME ; ; goto 2
+
+

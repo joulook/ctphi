@@ -31,9 +31,10 @@ import java.util.function.LongSupplier;
  * the constructors of {@code DtgBuilder}, its insertions {@code proposition}, {@code addState},
  * {@code addEdge} and {@code addUnboundedEdge}, and its {@code build}; the constructor of
  * {@code BooleanFormula.Builder}, its insertions and its {@code build}, and
- * {@code BooleanFormula.of}; the methods of {@code Graphs}; and the methods of {@code StateSet}
- * that return a new set. They also govern the storage that builders, graphs, formulas, sets of
- * states and components keep. {@link Ext} and its
+ * {@code BooleanFormula.of}; the constructor of {@code AutomatonBuilder}, its insertions and its
+ * {@code build}; {@code NetworkDeclaration.of}; the methods of {@code Graphs}; and the methods of
+ * {@code StateSet} that return a new set. They also govern the storage that builders, graphs,
+ * formulas, automata, networks, sets of states and components keep. {@link Ext} and its
  * arithmetic are outside the budget, as are the temporaries of JDK arithmetic; their values are
  * small unless the input is.
  *
@@ -157,6 +158,9 @@ import java.util.function.LongSupplier;
  * its caller gives it, and the caller closes that. Its insertions that throw keep the spare
  * capacity they have grown; its {@code build} that throws gives back what it reserved in its
  * target, changes nothing, and leaves the builder usable.
+ *
+ * <p>An insertion of the automaton builder, {@code AutomatonBuilder}, that throws behaves as one of the
+ * graph builder; its {@code build} closes the builder whenever it throws.
  *
  * <h2>Threads</h2>
  *

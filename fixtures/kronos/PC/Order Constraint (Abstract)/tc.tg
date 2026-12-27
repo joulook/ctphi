@@ -1,0 +1,14 @@
+#locs 2
+#trans 2
+#clocks 1 D
+#sync SEVENT TEVENT
+
+loc: 0
+invar: TRUE
+trans:
+TRUE => SEVENT ; ; goto 1
+
+loc: 1
+invar: TRUE
+trans:
+TRUE => TEVENT ; ; goto 0

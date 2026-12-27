@@ -1,0 +1,31 @@
+#locs 3
+#trans 9
+#clocks 1 X4
+#sync e1 e2 e3
+
+loc: 0
+prop: START4
+invar: TRUE
+trans:
+TRUE => e2 ; RESET{ } ; goto 0
+TRUE => e3 ; RESET{ } ; goto 0
+TRUE => PA ; RESET{ X4 } ; goto 1
+
+loc: 1
+prop: MID4
+invar: TRUE
+trans:
+TRUE => e1 ; RESET{ } ; goto 1
+TRUE => e3 ; RESET{ } ; goto 1
+TRUE => e2 ; RESET{ } ; goto 2
+
+loc: 2
+prop: END4
+invar: TRUE
+trans:
+TRUE => e1 ; RESET{ } ; goto 2
+TRUE => e2 ; RESET{ } ; goto 2
+X4 <= 1 => e3 MARK ; RESET{ } ; goto 0
+
+
+

@@ -108,7 +108,7 @@ final class ReadStepRoutes {
     static List<InputFile> argumentInputs(List<String> models, String property) {
         List<InputFile> inputs = new ArrayList<>();
         for (String model : models) {
-            inputs.add(new InputFile(model, InputKind.CTM, null));
+            inputs.add(new InputFile(model, InputKind.ofFileName(model).orElse(InputKind.CTM), null));
         }
         inputs.add(new InputFile(property, InputKind.CTP, null));
         return inputs;
@@ -158,8 +158,8 @@ final class ReadStepRoutes {
         RunBody body = context -> {
             ReadStep.Outcome outcome;
             try {
-                outcome = ReadStep.run(context, context::diagnostic, models, property, selection, warningsAsErrors,
-                        level);
+                outcome = ReadStep.run(context, context::diagnostic, models, property, ReadStep.NETWORK_NAME,
+                        selection, warningsAsErrors, level);
             } finally {
                 totals[0] = budget.accountedMemory();
             }
@@ -238,7 +238,7 @@ final class ReadStepRoutes {
             ReadStep.Outcome outcome = ReadStep.run(context, diagnostic -> {
                 context.diagnostic(diagnostic);
                 diagnostics.add(listed(diagnostic));
-            }, models, property, selection, warningsAsErrors, level);
+            }, models, property, ReadStep.NETWORK_NAME, selection, warningsAsErrors, level);
             try {
                 if (outcome.hasError()) {
                     throw new AssertionError("route A is for accepted inputs: " + diagnostics);

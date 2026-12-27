@@ -15,12 +15,14 @@
  */
 package io.github.joulook.ctphi.syntax.internal;
 
+import io.github.joulook.ctphi.core.api.Automaton;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.CheckDeclaration;
 import io.github.joulook.ctphi.core.api.DiagnosticSink;
 import io.github.joulook.ctphi.core.api.Interrupted;
 import io.github.joulook.ctphi.core.api.LimitExceeded;
 import io.github.joulook.ctphi.core.api.ModelDeclaration;
+import io.github.joulook.ctphi.core.api.Name;
 import io.github.joulook.ctphi.core.api.Reservation;
 import io.github.joulook.ctphi.syntax.internal.accounting.Estimates;
 import java.io.IOException;
@@ -32,7 +34,7 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * Reads model and property files from streams, for the readers of the public interface of the
+ * Reads model, component and property files from streams, for the readers of the public interface of the
  * module. Not part of that interface.
  */
 public final class FileReading {
@@ -171,6 +173,83 @@ public final class FileReading {
         } finally {
             if (!handedOver) {
                 closeAll(checks, storage);
+            }
+        }
+    }
+
+    /** The accounted bytes of the result of a component file: as every result, and the holder of its names. */
+    static final long COMPONENT_BYTES = Estimates.RESULT + Estimates.OBJECT;
+
+    /**
+     * What the reading of one component file gives.
+     *
+     * @param file the path of the file, as given on the command line
+     * @param component the name of the component, an identifier or not
+     * @param parsed whether the parsing reached the end of the file
+     * @param failed whether the file has an error, of reading or of the static checks
+     * @param clocks the clocks that the file declares, each at its first occurrence
+     * @param syncLabels the labels of {@code #sync}, each at its first occurrence
+     * @param edgeLabels the labels of the edges, each at its first occurrence
+     * @param propositions the propositions of the locations, each at its first occurrence
+     * @param automaton the automaton; null if the file has an error
+     * @param storage the reservation of the result object, its component name and the lists of names
+     * @param sha256 the digest of all bytes of the file, 64 lower-case hexadecimal digits
+     */
+    public record Component(String file, String component, boolean parsed, boolean failed, List<Name> clocks,
+            List<Name> syncLabels, List<Name> edgeLabels, List<Name> propositions, Automaton automaton,
+            Reservation storage, String sha256) {
+
+        /** Closes the automaton and the reservation, for a caller that cannot hand them over. */
+        public void close() {
+            closeAll(automaton == null ? List.of() : List.of(automaton), storage);
+        }
+    }
+
+    /**
+     * Reads one component file to its end, with the static checks that need this file only. The
+     * diagnostics go to the sink as they become final. If a limit or an error ends the read,
+     * everything made so far is closed before the exception leaves.
+     *
+     * @param input the bytes of the file; the caller closes it
+     * @param file the path of the file, as given on the command line
+     * @param component the name of the component, an identifier or not
+     * @param budget the budget of the read
+     * @param sink takes the diagnostics
+     * @return the result, whose automaton and reservation the caller closes
+     * @throws IOException if the file cannot be read
+     * @throws Interrupted if the budget is interrupted
+     * @throws LimitExceeded if a limit of the budget is reached, or the sink cannot keep a
+     *     diagnostic
+     */
+    public static Component component(InputStream input, String file, String component, Budget budget,
+            DiagnosticSink sink) throws IOException {
+        Reservation storage = budget.reserve(COMPONENT_BYTES + Estimates.string(component.length()));
+        Automaton automaton = null;
+        boolean handedOver = false;
+        try {
+            DigestInputStream digesting = digesting(input);
+            Component result;
+            try (TgParser parser = new TgParser(digesting, file, component, budget, sink)) {
+                boolean parsed = parser.parse();
+                String sha256 = finish(digesting);
+                if (parsed) {
+                    List<Name> clocks = parser.takeNames(TgParser.Kept.CLOCKS, storage);
+                    List<Name> syncLabels = parser.takeNames(TgParser.Kept.SYNC, storage);
+                    List<Name> edgeLabels = parser.takeNames(TgParser.Kept.LABELS, storage);
+                    List<Name> propositions = parser.takeNames(TgParser.Kept.PROPOSITIONS, storage);
+                    automaton = parser.failed() ? null : parser.build();
+                    result = new Component(file, component, true, parser.failed(), clocks, syncLabels, edgeLabels,
+                            propositions, automaton, storage, sha256);
+                } else {
+                    result = new Component(file, component, false, true, List.of(), List.of(), List.of(), List.of(),
+                            null, storage, sha256);
+                }
+            }
+            handedOver = true;
+            return result;
+        } finally {
+            if (!handedOver) {
+                closeAll(automaton == null ? List.of() : List.of(automaton), storage);
             }
         }
     }

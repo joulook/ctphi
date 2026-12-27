@@ -5,8 +5,9 @@ timed automata. It is written in Java 17 and has no runtime dependencies.
 
 > **Status: early development.** This version provides the project structure, the command-line
 > frame, and the first library parts: exact integers with infinities, discrete timed graphs, and
-> their divergence. The library also reads model (`.ctm`) and property (`.ctp`) files and applies
-> their static checks; the commands that use these readers are not yet available. The commands
+> their divergence. The library also reads model (`.ctm`), component (`.tg`, see
+> [docs/KRONOS-INPUT.md](docs/KRONOS-INPUT.md)) and property (`.ctp`) files and applies their static
+> checks; the commands that use these readers are not yet available. The commands
 > `check`, `compose` and `replay` are recognised but not implemented yet; they exit with code 6
 > and the message "not implemented in this build".
 

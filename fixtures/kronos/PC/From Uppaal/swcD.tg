@@ -1,0 +1,52 @@
+#locs 8
+#trans 12
+#clocks 2 Y4 Z4
+#sync GETDATA3 RUNME4 TEVENT
+
+loc: 0
+prop: DSTART
+invar: TRUE
+trans:
+TRUE => RUNME4 ; RESET{ Y4 } ; goto 1
+TRUE => GETDATA3 ; RESET{ Z4 } ; goto 2
+
+loc: 1
+prop: DTRIGGERED
+invar: Y4 <= 2
+trans:
+Y4 >= 2 => TAU1 ; RESET{ Y4 } ; goto 3
+TRUE => GETDATA3 ; RESET{ Z4 } ; goto 4
+
+loc: 2
+invar: Z4 <= 0
+trans:
+TRUE => TAU ; ; goto 0
+
+loc: 3
+prop: DPROCESSING
+invar: Y4 <= 1
+trans:
+TRUE => TAU ; RESET{ Z4 }; goto 5
+TRUE => GETDATA3 ; RESET{ Z4 } ; goto 6
+
+loc: 4
+invar: Z4 <= 0
+trans:
+TRUE => TAU ; ; goto 1
+
+loc: 5
+prop: DOUTPUT DTARGET
+invar: Z4 <= 0
+trans:
+TRUE => TEVENT ;  ; goto 0
+TRUE => GETDATA3 ; RESET{ Z4 } ; goto 7
+
+loc: 6
+invar: Z4 <= 0
+trans:
+TRUE => TAU ; ; goto 3
+
+loc: 7
+invar: Z4 <= 0
+trans:
+TRUE => TAU ; ; goto 5

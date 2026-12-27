@@ -1,0 +1,29 @@
+#locs 4
+#trans 4
+#clocks 3 X1 Y1 Z1 
+#sync GETDATA1 SEVENT
+
+loc: 0
+prop: ASTART
+invar: X1 <= 20
+trans:
+X1 = 20 => TAU0 ; RESET{ Y1 } ; goto 1
+
+loc: 1
+prop: ATRIGGERED
+invar: Y1 <= 2
+trans:
+Y1 >=2  => TAU1 ; RESET{ Y1 } ; goto 2
+
+loc: 2
+prop: APROCESSING
+invar: Y1 <= 2
+trans:
+TRUE => GETDATA1 ; RESET{ Z1 } ; goto 3
+
+loc: 3
+prop: AOUTPUT ASOURCE
+invar: Z1 <= 0
+trans:
+TRUE => SEVENT ; RESET{ X1 } ; goto 0 
+
