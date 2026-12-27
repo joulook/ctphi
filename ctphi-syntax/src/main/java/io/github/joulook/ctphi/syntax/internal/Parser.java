@@ -16,13 +16,17 @@
 
 package io.github.joulook.ctphi.syntax.internal;
 
+import io.github.joulook.ctphi.core.api.BooleanFormula;
 import io.github.joulook.ctphi.core.api.Budget;
+import io.github.joulook.ctphi.core.api.Comparison;
 import io.github.joulook.ctphi.core.api.DiagnosticSink;
 import io.github.joulook.ctphi.core.api.Ext;
 import io.github.joulook.ctphi.core.api.Interrupted;
 import io.github.joulook.ctphi.core.api.LimitExceeded;
 import io.github.joulook.ctphi.core.api.Name;
 import io.github.joulook.ctphi.core.api.Position;
+import io.github.joulook.ctphi.core.api.Positioned;
+import io.github.joulook.ctphi.core.api.Reservation;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigInteger;
@@ -32,7 +36,8 @@ import java.util.function.Consumer;
 
 /**
  * What the parsers of model and property files share: the tokenizer, the current token, the
- * messages of syntax errors, names and reserved words, numbers, and the diagnostics.
+ * messages of syntax errors, names and reserved words, numbers, Boolean formulas, and the
+ * diagnostics.
  *
  * <p>The diagnostics of reading (encoding, syntax, reserved words and unavailable declarations)
  * are final when found and go to the {@link #sink} at once. The static checks that run while the
@@ -51,7 +56,8 @@ abstract class Parser implements AutoCloseable {
     /**
      * A test hook, null in a read: run by the parsers with the name of an object just before they
      * construct it while a reservation they hold has no other owner, so that a test can make that
-     * construction fail. The names are {@code "parser lists"} and {@code "unavailable declaration"}.
+     * construction fail. The names are {@code "parser lists"}, {@code "unavailable declaration"} and
+     * {@code "invalid network"}.
      */
     static volatile Consumer<String> constructionHook;
 
@@ -317,6 +323,205 @@ abstract class Parser implements AutoCloseable {
             return Ext.of(Long.parseLong(text));
         }
         return Ext.of(new BigInteger(text));
+    }
+
+    /**
+     * Takes a natural number and returns its value.
+     *
+     * @return the value
+     * @throws SyntaxError if the current token is no natural number, or has more digits than a number
+     *     may have
+     * @throws IOException if the file cannot be read
+     * @throws EncodingError if the file is not well-formed UTF-8
+     */
+    final Ext naturalValue() throws SyntaxError, IOException, EncodingError {
+        if (kind() != TokenKind.NUMBER) {
+            throw unexpected(TokenKind.NUMBER.description());
+        }
+        Ext value = numberValue();
+        next();
+        return value;
+    }
+
+    /**
+     * Takes one of the comparisons {@code <}, {@code <=}, {@code ==}, {@code >=} and {@code >}.
+     *
+     * @return the comparison
+     * @throws SyntaxError if the current token is none of them
+     * @throws IOException if the file cannot be read
+     * @throws EncodingError if the file is not well-formed UTF-8
+     */
+    final Comparison comparison() throws SyntaxError, IOException, EncodingError {
+        Comparison comparison = switch (kind()) {
+            case LESS -> Comparison.LESS;
+            case LESS_OR_EQUAL -> Comparison.LESS_OR_EQUAL;
+            case EQUAL -> Comparison.EQUAL;
+            case GREATER_OR_EQUAL -> Comparison.GREATER_OR_EQUAL;
+            case GREATER -> Comparison.GREATER;
+            default -> throw unexpected(TokenKind.LESS.description(), TokenKind.LESS_OR_EQUAL.description(),
+                    TokenKind.EQUAL.description(), TokenKind.GREATER_OR_EQUAL.description(),
+                    TokenKind.GREATER.description());
+        };
+        next();
+        return comparison;
+    }
+
+    /**
+     * Reads the atoms of a Boolean formula.
+     *
+     * @param <A> the type of the atoms
+     */
+    interface Atoms<A extends Positioned> {
+
+        /**
+         * Tells whether the current token, which is not {@code !} or {@code (}, may begin an atom.
+         *
+         * @return whether {@link #read} is called at it; otherwise it is a syntax error
+         */
+        boolean begins();
+
+        /** Takes note that the formula has read an operator or a parenthesis; does nothing by default. */
+        default void operatorRead() {
+        }
+
+        /**
+         * Reads one atom at the current token.
+         *
+         * @return the atom; or null, from then on always, if the formula is no longer needed and the
+         *     rest of it is only checked
+         * @throws SyntaxError if the text is no atom
+         * @throws IOException if the file cannot be read
+         * @throws EncodingError if the file is not well-formed UTF-8
+         */
+        A read() throws SyntaxError, IOException, EncodingError;
+
+        /**
+         * Returns what may begin an atom, for the message of an error.
+         *
+         * @return the tokens, each as a list of expected tokens names it
+         */
+        String[] expected();
+    }
+
+    /**
+     * Reads a Boolean formula over {@code &&}, {@code ||}, {@code !} and parentheses, with explicit
+     * stacks: {@code !} binds tighter than {@code &&}, which binds tighter than {@code ||}, and both
+     * are associative to the left. The formula ends at the first token after a complete operand,
+     * outside parentheses, that is not {@code &&} or {@code ||}; that token must be {@code end} or
+     * one of {@code words}, and is left for the caller to read.
+     *
+     * @param <A> the type of the atoms
+     * @param atoms the atoms of the formula
+     * @param target the reservation that takes the accounting of the formula and of the positions
+     *     of its negations
+     * @param end a token that may follow the formula
+     * @param words the keywords that may follow the formula instead
+     * @return the formula, or null if an atom was null; what {@code target} accounts of the formula is
+     *     then left for the caller to give back
+     * @throws SyntaxError if the text is no formula, or another token follows it
+     * @throws IOException if the file cannot be read
+     * @throws EncodingError if the file is not well-formed UTF-8
+     */
+    final <A extends Positioned> BooleanFormula<A> formula(Atoms<A> atoms, Reservation target, TokenKind end,
+            String... words) throws SyntaxError, IOException, EncodingError {
+        // The stacks, the pending positions and the builder's arrays are temporaries of this
+        // formula, accounted in its scratch reservation until the formula is built.
+        Reservation scratch = budget.reserve(0);
+        try {
+            // Null once an atom is null: the rest of the formula is then only checked.
+            BooleanFormula.Builder<A> builder = new BooleanFormula.Builder<>(scratch, meter);
+            FormulaStacks stacks = new FormulaStacks(scratch, meter);
+            long depth = 0;
+            while (true) {
+                // An operand: negations and groups, then an atom.
+                while (kind() == TokenKind.NOT || kind() == TokenKind.LEFT_PARENTHESIS) {
+                    boolean group = kind() == TokenKind.LEFT_PARENTHESIS;
+                    atoms.operatorRead();
+                    if (builder != null) {
+                        stacks.pushPending(group ? FormulaStacks.GROUP : FormulaStacks.NOT, here());
+                    }
+                    if (group) {
+                        depth++;
+                    }
+                    next();
+                }
+                if (!atoms.begins()) {
+                    String[] own = atoms.expected();
+                    String[] expected = Arrays.copyOf(own, own.length + 2);
+                    expected[own.length] = TokenKind.NOT.description();
+                    expected[own.length + 1] = TokenKind.LEFT_PARENTHESIS.description();
+                    throw unexpected(expected);
+                }
+                A atom = atoms.read();
+                if (atom == null) {
+                    builder = null;
+                }
+                if (builder != null) {
+                    stacks.pushOperand(builder.atom(atom));
+                }
+                // After an operand: close groups, apply negations, and take a binary operator.
+                while (true) {
+                    while (builder != null && stacks.topOperator() == FormulaStacks.NOT) {
+                        // The position of a negation now belongs to the formula.
+                        Position position = stacks.popPending(target);
+                        stacks.replaceOperand(builder.not(stacks.topOperand(), position));
+                    }
+                    if (kind() == TokenKind.RIGHT_PARENTHESIS && depth > 0) {
+                        atoms.operatorRead();
+                        if (builder != null) {
+                            stacks.closeGroup(builder);
+                        }
+                        depth--;
+                        next();
+                    } else {
+                        break;
+                    }
+                }
+                int binary;
+                if (kind() == TokenKind.AND) {
+                    binary = FormulaStacks.AND;
+                } else if (kind() == TokenKind.OR) {
+                    binary = FormulaStacks.OR;
+                } else if (depth > 0) {
+                    throw unexpected(TokenKind.AND.description(), TokenKind.OR.description(),
+                            TokenKind.RIGHT_PARENTHESIS.description());
+                } else if (!follows(end, words)) {
+                    String[] expected = new String[words.length + 3];
+                    for (int i = 0; i < words.length; i++) {
+                        expected[i] = word(words[i]);
+                    }
+                    expected[words.length] = TokenKind.AND.description();
+                    expected[words.length + 1] = TokenKind.OR.description();
+                    expected[words.length + 2] = end.description();
+                    throw unexpected(expected);
+                } else if (builder == null) {
+                    return null;
+                } else {
+                    stacks.finish(builder);
+                    return builder.build(target);
+                }
+                atoms.operatorRead();
+                if (builder != null) {
+                    stacks.pushBinary(binary, builder);
+                }
+                next();
+            }
+        } finally {
+            scratch.close();
+        }
+    }
+
+    /** Tells whether the current token is of the kind {@code end} or one of the keywords {@code words}. */
+    private boolean follows(TokenKind end, String[] words) {
+        if (kind() == end) {
+            return true;
+        }
+        for (String word : words) {
+            if (atWord(word)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

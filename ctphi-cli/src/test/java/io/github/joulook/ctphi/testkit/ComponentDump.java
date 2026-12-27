@@ -119,7 +119,7 @@ final class ComponentDump {
                 out.add("diag " + labels.indexOf(d.file()) + " " + place(d));
             }
             if (accepted) {
-                network(((NetworkDeclaration) declaration).network(), out);
+                network(((NetworkDeclaration) declaration).network(), true, out);
             }
         } finally {
             for (Accounted result : held) {
@@ -142,14 +142,38 @@ final class ComponentDump {
         }
         Optional<Automaton> automaton = file.automaton();
         if (automaton.isPresent()) {
-            automaton(automaton.get(), out);
+            automaton(automaton.get(), false, out);
         } else {
             out.add("invalid");
         }
         return file;
     }
 
-    private static void automaton(Automaton a, List<String> out) {
+    /**
+     * Dumps a network that a model file declares: {@code network NAME}; for each automaton {@code
+     * locations named} or {@code locations numbered}, then its lines as for a component, with {@code !}
+     * or {@code ?} after the channel of an edge that sends or receives; then the lists of the network and
+     * the network's numbers of the names of each automaton.
+     *
+     * @param declaration the declaration
+     * @param out where the lines go
+     */
+    static void declared(NetworkDeclaration declaration, List<String> out) {
+        out.add("network " + declaration.name().text());
+        Network network = declaration.network();
+        for (int i = 0; i < network.automatonCount(); i++) {
+            Automaton a = network.automaton(i);
+            out.add("locations " + a.locationForm().name().toLowerCase(Locale.ROOT));
+            automaton(a, true, out);
+        }
+        network(network, false, out);
+    }
+
+    /**
+     * Dumps an automaton; with {@code directed} the channel of an edge is followed by its direction,
+     * which is written {@code *} if the edge does not say it.
+     */
+    private static void automaton(Automaton a, boolean directed, List<String> out) {
         out.add("component " + a.name());
         out.add(list("clocks", a.clockCount(), a::clock));
         out.add(list("channels", a.channelCount(), a::channel));
@@ -170,14 +194,23 @@ final class ComponentDump {
         for (int i = 0; i < a.edgeCount(); i++) {
             int edge = i;
             int channel = a.channelOf(edge);
+            String sign = !directed || channel == Automaton.NO_CHANNEL ? "" : sign(a.direction(edge));
             out.add("edge " + a.location(a.source(edge)) + " " + a.guard(edge).map(g -> guard(g, a)).orElse("-") + " "
                     + set(a.emissionCount(edge), n -> a.event(a.emission(edge, n))) + " "
-                    + (channel == Automaton.NO_CHANNEL ? "-" : a.channel(channel)) + " "
+                    + (channel == Automaton.NO_CHANNEL ? "-" : a.channel(channel)) + sign + " "
                     + set(a.resetCount(edge), n -> a.clock(a.reset(edge, n))) + " " + a.location(a.target(edge)));
         }
     }
 
-    private static void network(Network network, List<String> out) {
+    private static String sign(Automaton.Direction direction) {
+        return switch (direction) {
+            case SEND -> "!";
+            case RECEIVE -> "?";
+            case EITHER -> "*";
+        };
+    }
+
+    private static void network(Network network, boolean directions, List<String> out) {
         out.add(list("clocks", network.clockCount(), network::clock));
         out.add(list("channels", network.channelCount(), network::channel));
         out.add(list("events", network.eventCount(), network::event));
@@ -189,8 +222,10 @@ final class ComponentDump {
             out.add(map(index, "channels", a.channelCount(), n -> network.channelNumber(index, n)));
             out.add(map(index, "events", a.eventCount(), n -> network.eventNumber(index, n)));
             out.add(map(index, "props", a.propositionCount(), n -> network.propositionNumber(index, n)));
-            out.add(list("directions " + index, a.channelCount(),
-                    n -> network.channelDirection(index, n).name().toLowerCase(Locale.ROOT)));
+            if (directions) {
+                out.add(list("directions " + index, a.channelCount(),
+                        n -> network.channelDirection(index, n).name().toLowerCase(Locale.ROOT)));
+            }
         }
     }
 

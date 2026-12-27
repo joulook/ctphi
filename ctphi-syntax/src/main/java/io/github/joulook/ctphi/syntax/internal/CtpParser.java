@@ -32,7 +32,6 @@ import io.github.joulook.ctphi.core.api.Literal;
 import io.github.joulook.ctphi.core.api.Member;
 import io.github.joulook.ctphi.core.api.Name;
 import io.github.joulook.ctphi.core.api.Position;
-import io.github.joulook.ctphi.core.api.Positioned;
 import io.github.joulook.ctphi.core.api.PropertyTerm;
 import io.github.joulook.ctphi.core.api.Reservation;
 import io.github.joulook.ctphi.core.api.StateAtom;
@@ -241,7 +240,7 @@ final class CtpParser extends Parser {
         }
         List<CheckOption> options = retain(written);
         next();
-        BooleanFormula<PropertyTerm> formula = formula(new Terms(), TokenKind.SEMICOLON);
+        BooleanFormula<PropertyTerm> formula = formula(new Terms(), tree, TokenKind.SEMICOLON);
         expect(TokenKind.SEMICOLON);
         expect(TokenKind.RIGHT_BRACE);
         return new Check(position, id, model, options, formula);
@@ -323,98 +322,20 @@ final class CtpParser extends Parser {
         throw unexpected(expected);
     }
 
-    // ------------------------------------------------------------------ Boolean formulas
-
-    /** Reads the atoms of a Boolean formula. */
-    private interface Atoms<A extends Positioned> {
-
-        /** Reads one atom at the current token, which is not {@code !} or {@code (}. */
-        A read() throws SyntaxError, IOException, EncodingError;
-
-        /** What may begin an atom, for the message of an error. */
-        String[] expected();
-    }
-
-    /**
-     * Reads a Boolean formula over {@code &&}, {@code ||}, {@code !} and parentheses, with explicit
-     * stacks: {@code !} binds tighter than {@code &&}, which binds tighter than {@code ||}, and both
-     * are associative to the left. The formula ends at the first token after a complete operand,
-     * outside parentheses, that is not {@code &&} or {@code ||}; that token must be {@code end},
-     * which is left for the caller to read.
-     *
-     * @param atoms the atoms of the formula
-     * @param end the token that follows the formula
-     * @return the formula
-     */
-    private <A extends Positioned> BooleanFormula<A> formula(Atoms<A> atoms, TokenKind end) throws SyntaxError,
-            IOException,
-            EncodingError {
-        // The stacks, the pending positions and the builder's arrays are temporaries of this
-        // formula, accounted in its scratch reservation until the formula is built.
-        Reservation scratch = budget.reserve(0);
-        try {
-            BooleanFormula.Builder<A> builder = new BooleanFormula.Builder<>(scratch, meter);
-            FormulaStacks stacks = new FormulaStacks(scratch, meter);
-            long depth = 0;
-            while (true) {
-                // An operand: negations and groups, then an atom.
-                while (kind() == TokenKind.NOT || kind() == TokenKind.LEFT_PARENTHESIS) {
-                    boolean group = kind() == TokenKind.LEFT_PARENTHESIS;
-                    stacks.pushPending(group ? FormulaStacks.GROUP : FormulaStacks.NOT, here());
-                    if (group) {
-                        depth++;
-                    }
-                    next();
-                }
-                if (kind() != TokenKind.WORD && kind() != TokenKind.HASH && kind() != TokenKind.LOCATION) {
-                    String[] own = atoms.expected();
-                    String[] expected = Arrays.copyOf(own, own.length + 2);
-                    expected[own.length] = TokenKind.NOT.description();
-                    expected[own.length + 1] = TokenKind.LEFT_PARENTHESIS.description();
-                    throw unexpected(expected);
-                }
-                stacks.pushOperand(builder.atom(atoms.read()));
-                // After an operand: close groups, apply negations, and take a binary operator.
-                while (true) {
-                    while (stacks.topOperator() == FormulaStacks.NOT) {
-                        // The position of a negation now belongs to the formula.
-                        Position position = stacks.popPending(tree);
-                        stacks.replaceOperand(builder.not(stacks.topOperand(), position));
-                    }
-                    if (kind() == TokenKind.RIGHT_PARENTHESIS && depth > 0) {
-                        stacks.closeGroup(builder);
-                        depth--;
-                        next();
-                    } else {
-                        break;
-                    }
-                }
-                int binary;
-                if (kind() == TokenKind.AND) {
-                    binary = FormulaStacks.AND;
-                } else if (kind() == TokenKind.OR) {
-                    binary = FormulaStacks.OR;
-                } else if (depth > 0) {
-                    throw unexpected(TokenKind.AND.description(), TokenKind.OR.description(),
-                            TokenKind.RIGHT_PARENTHESIS.description());
-                } else if (kind() != end) {
-                    throw unexpected(TokenKind.AND.description(), TokenKind.OR.description(), end.description());
-                } else {
-                    stacks.finish(builder);
-                    return builder.build(tree);
-                }
-                stacks.pushBinary(binary, builder);
-                next();
-            }
-        } finally {
-            scratch.close();
-        }
-    }
-
     // ------------------------------------------------------------------ members and clauses
+
+    /** Tells whether the current token is of a kind that begins a leaf or an atom of a state formula. */
+    private boolean atAtom() {
+        return kind() == TokenKind.WORD || kind() == TokenKind.HASH || kind() == TokenKind.LOCATION;
+    }
 
     /** The leaves of a check's formula. */
     private final class Terms implements Atoms<PropertyTerm> {
+
+        @Override
+        public boolean begins() {
+            return atAtom();
+        }
 
         @Override
         public PropertyTerm read() throws SyntaxError, IOException, EncodingError {
@@ -480,7 +401,7 @@ final class CtpParser extends Parser {
             case "insync" -> new Member.Insync(at, names(), nameSemicolon(), tolerance());
             case "reaction_local" -> new Member.ReactionLocal(at, nameComma(), leaf(), commaLower(), commaUpper());
             case "clauseI" -> new Clause.ClauseI(at, nameComma(), nameSemicolon(),
-                    formula(new StateAtoms(), TokenKind.RIGHT_PARENTHESIS));
+                    formula(new StateAtoms(), tree, TokenKind.RIGHT_PARENTHESIS));
             case "clauseR" -> clauseR(at);
             default -> clauseS(at);
         };
@@ -547,7 +468,7 @@ final class CtpParser extends Parser {
     private BooleanFormula<StateAtom> field(String keyword, boolean semicolon) throws SyntaxError, IOException,
             EncodingError {
         expectWord(keyword);
-        BooleanFormula<StateAtom> formula = formula(new StateAtoms(),
+        BooleanFormula<StateAtom> formula = formula(new StateAtoms(), tree,
                 semicolon ? TokenKind.SEMICOLON : TokenKind.RIGHT_PARENTHESIS);
         if (semicolon) {
             expect(TokenKind.SEMICOLON);
@@ -557,6 +478,11 @@ final class CtpParser extends Parser {
 
     /** The atoms of the state formulas of raw clauses. */
     private final class StateAtoms implements Atoms<StateAtom> {
+
+        @Override
+        public boolean begins() {
+            return atAtom();
+        }
 
         @Override
         public StateAtom read() throws SyntaxError, IOException, EncodingError {
@@ -602,21 +528,6 @@ final class CtpParser extends Parser {
             return new String[] {TokenKind.HASH.description(), TokenKind.LOCATION.description(),
                 TokenKind.WORD.description()};
         }
-    }
-
-    private Comparison comparison() throws SyntaxError, IOException, EncodingError {
-        Comparison comparison = switch (kind()) {
-            case LESS -> Comparison.LESS;
-            case LESS_OR_EQUAL -> Comparison.LESS_OR_EQUAL;
-            case EQUAL -> Comparison.EQUAL;
-            case GREATER_OR_EQUAL -> Comparison.GREATER_OR_EQUAL;
-            case GREATER -> Comparison.GREATER;
-            default -> throw unexpected(TokenKind.LESS.description(), TokenKind.LESS_OR_EQUAL.description(),
-                    TokenKind.EQUAL.description(), TokenKind.GREATER_OR_EQUAL.description(),
-                    TokenKind.GREATER.description());
-        };
-        next();
-        return comparison;
     }
 
     // ------------------------------------------------------------------ arguments

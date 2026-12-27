@@ -26,10 +26,11 @@ Very large arrays need more room under G1, usually the default collector of the 
 such an array in heap regions of its own and rounds its size up to whole regions; ctphi accounts
 only for the array itself. An input that makes very large arrays, for example a component with
 more than a hundred thousand edges, can therefore keep noticeably more heap than ctphi accounts:
-about 1.7 times as much in one measured case, where the heap ran out well before the limit was
-reached. For such inputs, give the heap about twice the memory limit, or choose another collector,
-for example with `JAVA_OPTS="-XX:+UseParallelGC -Xmx4g"`; under the parallel collector the
-measured runs of that case ended at the limit. As above, no margin is guaranteed.
+about 1.8 times as much in the worst case measured, where the heap ran out well before the limit
+was reached, and about 2 times on heaps too large for compressed references. For such inputs, give
+the heap about twice the memory limit, or choose another collector, for example with
+`JAVA_OPTS="-XX:+UseParallelGC -Xmx4g"`; under the parallel collector the measured runs of that
+case ended at the limit. As above, no margin is guaranteed.
 
 ## Length of an input argument
 
@@ -46,11 +47,11 @@ rejected and the run ends with exit code 4, unless a failure with a higher exit 
 
 ## Names in messages
 
-A diagnostic's message quotes a name from an input (a model, component, declaration, check, clock,
-event, label, proposition, state or label element, or a `--check` id) with at most 32 code points: a
-longer name is shown as its first 32 code points followed by `...`. For a name read from an input
-file, the position of the diagnostic identifies the name in the file. A `--check` id has no position
-in a file: it is the id given on the command line.
+A diagnostic's message quotes a name from an input (a model, component, declaration, automaton, check,
+clock, channel, event, label, proposition, location, state or label element, or a `--check` id) with at
+most 32 code points: a longer name is shown as its first 32 code points followed by `...`. For a name
+read from an input file, the position of the diagnostic identifies the name in the file. A `--check` id
+has no position in a file: it is the id given on the command line.
 
 Numeric values and paths in messages are written whole. Other text that a message quotes from an
 input is shortened in the same way as a name. This includes the unexpected token of a syntax error,

@@ -52,15 +52,16 @@ import java.util.function.IntConsumer;
  * all are released at the end of the declaration. The map of the declaration names of the file
  * is accounted in the same way until the file is read. The state
  * names stay, accounted by {@link DtgDeclaration#stateNameBytes}, in the declaration. A
- * {@code network} or {@code rdtg} declaration is refused at its keyword as not implemented in
- * this build; its name is kept and its body skipped to the matching brace.
+ * {@code network} is read by a {@link NetworkReader}, which has its own checks and accounting. An
+ * {@code rdtg} declaration is refused at its keyword as not implemented in this build; its name is
+ * kept and its body skipped to the matching brace.
  *
  * <p>Static checks, run while the file is parsed: a name declared twice in a dtg (the first one
  * counts), an event that is also a proposition (only that diagnostic), a name used but not
- * declared, an edge interval whose lower bound is above its upper bound, and a declaration name
- * given twice in the file (against its first declaration; the later one is still read and
- * checked). An occurrence of a reserved word gets its diagnostic of reading and no other; as a
- * declaration it still counts.
+ * declared, an edge interval whose lower bound is above its upper bound, and the name of a
+ * declaration of any kind given twice in the file (against its first declaration; the later one is
+ * still read and checked). An occurrence of a reserved word gets its diagnostic of reading and no
+ * other; as a declaration it still counts.
  *
  * <p>Every item is checked before it goes to the builder. At the first fault of a dtg, whether it
  * has a diagnostic of its own or uses a reserved word that is not declared, the builder is closed
@@ -164,7 +165,7 @@ final class CtmParser extends Parser {
             if (atWord("dtg")) {
                 dtg();
             } else if (atWord("network")) {
-                unavailable(ModelDeclaration.Kind.NETWORK);
+                network();
             } else if (atWord("rdtg")) {
                 unavailable(ModelDeclaration.Kind.RDTG);
             } else {
@@ -247,6 +248,21 @@ final class CtmParser extends Parser {
         }
     }
 
+    // ------------------------------------------------------------------ network
+
+    private void network() throws SyntaxError, IOException, EncodingError {
+        next();
+        Name name = name();
+        boolean repeated = declare(name);
+        expect(TokenKind.LEFT_BRACE);
+        try (NetworkReader reader = new NetworkReader(this, name)) {
+            if (repeated) {
+                reader.invalidate();
+            }
+            keep(reader.read());
+        }
+    }
+
     // ------------------------------------------------------------------ dtg
 
     private void dtg() throws SyntaxError, IOException, EncodingError {
@@ -259,19 +275,18 @@ final class CtmParser extends Parser {
                 graph.invalidate();
             }
             expectWord("events");
-            if (kind() != TokenKind.SEMICOLON) {
-                do {
-                    Name event = name(TokenKind.SEMICOLON.description());
-                    graph.event(new Spelled(event.text(), event.position(), isReserved(event)));
-                } while (accept(TokenKind.COMMA));
+            if (!accept(TokenKind.SEMICOLON)) {
+                graph.event(event(TokenKind.SEMICOLON.description()));
+                // After a comma the list cannot end: only a name may follow.
+                while (accept(TokenKind.COMMA)) {
+                    graph.event(event());
+                }
                 endOfList(TokenKind.SEMICOLON);
-            } else {
-                next();
             }
             if (atWord("props")) {
                 next();
                 do {
-                    graph.proposition(pname());
+                    graph.proposition(pname(TokenKind.LOCATION.description()));
                 } while (accept(TokenKind.COMMA));
                 endOfList(TokenKind.SEMICOLON);
                 if (!atWord("state")) {
@@ -314,10 +329,13 @@ final class CtmParser extends Parser {
         try {
             if (accept(TokenKind.LEFT_BRACE)) {
                 if (kind() != TokenKind.RIGHT_BRACE) {
-                    do {
+                    elements += graph.chargeLabelElement(tokens.textLength());
+                    label.add(pname(TokenKind.LOCATION.description(), TokenKind.RIGHT_BRACE.description()));
+                    // After a comma the list cannot end: only a location or a name may follow.
+                    while (accept(TokenKind.COMMA)) {
                         elements += graph.chargeLabelElement(tokens.textLength());
-                        label.add(pname());
-                    } while (accept(TokenKind.COMMA));
+                        label.add(pname(TokenKind.LOCATION.description()));
+                    }
                     endOfList(TokenKind.RIGHT_BRACE);
                 } else {
                     next();
@@ -339,7 +357,7 @@ final class CtmParser extends Parser {
         expect(TokenKind.ARROW);
         Name to = name();
         Position bracket = expect(TokenKind.LEFT_BRACKET);
-        Ext lower = natural();
+        Ext lower = naturalValue();
         expect(TokenKind.COMMA);
         Ext upper;
         if (atWord("inf")) {
@@ -357,21 +375,18 @@ final class CtmParser extends Parser {
         graph.edge(from, to, bracket, lower, upper);
     }
 
-    /** Takes a natural number. */
-    private Ext natural() throws SyntaxError, IOException, EncodingError {
-        if (kind() != TokenKind.NUMBER) {
-            throw unexpected(TokenKind.NUMBER.description());
-        }
-        Ext value = numberValue();
-        next();
-        return value;
+    /** Takes the name of an event; {@code alternatives} are the other tokens the grammar admits here. */
+    private Spelled event(String... alternatives) throws SyntaxError, IOException, EncodingError {
+        Name event = name(alternatives);
+        return new Spelled(event.text(), event.position(), isReserved(event));
     }
 
     /**
      * Takes a proposition name: a name, or a location token, whose number is then written in
-     * decimal without leading zeros.
+     * decimal without leading zeros. {@code alternatives} are the tokens besides a name that the
+     * grammar admits here, the location among them.
      */
-    private Spelled pname() throws SyntaxError, IOException, EncodingError {
+    private Spelled pname(String... alternatives) throws SyntaxError, IOException, EncodingError {
         if (kind() == TokenKind.LOCATION) {
             checkDigits();
             String text = tokens.text();
@@ -383,7 +398,7 @@ final class CtmParser extends Parser {
             next();
             return location;
         }
-        Name name = name(TokenKind.LOCATION.description());
+        Name name = name(alternatives);
         return new Spelled(name.text(), name.position(), isReserved(name));
     }
 

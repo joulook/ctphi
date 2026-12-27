@@ -300,6 +300,44 @@ class CrossFileStepTest {
                 run("M.ctm", model, "T.ctm", reserved, "P.ctp", "check true { se(a); }"));
     }
 
+    private static final String NETWORK = "network N { events a; clocks ; automaton A { location l; init l; } }";
+
+    @Test
+    void theNameOfANetworkCountsAmongThoseOfAllDeclarations() throws IOException {
+        String dtg = "dtg N { events a; state q; init q; }";
+        assertEquals(List.of("g.ctm 1:5 E-CTM-NAME-DUP declaration 'N' is declared in f.ctm and in g.ctm"),
+                run("f.ctm", NETWORK, "g.ctm", dtg, "P.ctp", ""));
+        assertEquals(List.of("g.ctm 1:9 E-CTM-NAME-DUP declaration 'N' is declared in f.ctm and in g.ctm"),
+                run("f.ctm", dtg, "g.ctm", NETWORK, "P.ctp", ""));
+        assertEquals(List.of(), run("M.ctm", NETWORK, "P.ctp", "check C { sd(a,b,0,1); }"));
+        assertEquals(ModelDeclaration.Kind.NETWORK, lastModel.kind());
+        assertEquals(List.of("P.ctp 1:7 E-CTP-ON check C: name the model with 'on'"),
+                run("M.ctm", NETWORK, "D.ctm", "dtg M { events a; state q; init q; }",
+                        "P.ctp", "check C { sd(a,b,0,1); }"));
+    }
+
+    @Test
+    void aNetworkWithAnErrorIsCheckedAgainstLikeAValidOne() throws IOException {
+        String faulty = "network N { events a, b, a; clocks x, x; channels c, c, c;"
+                + " automaton A { location l; init l; } }";
+        for (String model : new String[] {NETWORK, faulty}) {
+            int own = model.equals(faulty) ? 4 : 0;
+            assertEquals(List.of(), after(own, model, "check C on N { sd(p,q,0,1); }"));
+            assertEquals(List.of(), after(own, model, "check C on N time dense { sd(p,q,0,1); }"));
+            assertEquals(List.of("P.ctp 1:16 E-CTP-CAUSAL check C: ec needs an rdtg; N is a network"),
+                    after(own, model, "check C on N { ec(a,b); }"));
+            assertEquals(List.of("P.ctp 1:14 E-CTP-OPTION check C: 'names' applies only to an rdtg; N is a network"),
+                    after(own, model, "check C on N names identity { sd(a,b,0,1); }"));
+        }
+    }
+
+    /** Returns the diagnostics of a run after the {@code own} ones of the model file. */
+    private List<String> after(int own, String model, String property) throws IOException {
+        List<String> all = run("M.ctm", model, "P.ctp", property);
+        assertEquals(own, all.stream().filter(line -> line.startsWith("M.ctm")).count());
+        return all.subList(own, all.size());
+    }
+
     @Test
     void causalAndRdtgOnlyOptionsOnADtgAreRefused() throws IOException {
         assertEquals(List.of("P.ctp 1:16 E-CTP-CAUSAL check F: reaction_local needs an rdtg; M is a dtg",

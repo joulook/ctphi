@@ -40,6 +40,8 @@ final class Messages {
     static final String CTM_INTERVAL = "E-CTM-INTERVAL";
     /** A name declared both as an event and as a proposition. */
     static final String CTM_EVENT_PROP = "E-CTM-EVENT-PROP";
+    /** A location of a network with the name of an event. */
+    static final String CTM_EVENT_LOC = "E-CTM-EVENT-LOC";
     /** A name declared twice within one declaration. */
     static final String CTM_DUP = "E-CTM-DUP";
     /** A name used but not declared within its declaration. */
@@ -240,6 +242,59 @@ final class Messages {
      */
     static String undeclared(String what, String name, String kind, String model) {
         return what + " '" + name(name) + "' is not declared in " + kind + " " + name(model);
+    }
+
+    /**
+     * Returns the message of a location that has the name of an event.
+     *
+     * @param name the name
+     * @param network the name of the network
+     * @return the message
+     */
+    static String eventAndLocation(String name, String network) {
+        return "'" + name(name) + "' is both an event and a location name of network " + name(network);
+    }
+
+    /**
+     * Returns the message of a location declared twice in one automaton.
+     *
+     * @param name the name of the location
+     * @param automaton the name of the automaton
+     * @param network the name of the network
+     * @param firstLine the line of the first declaration in this automaton
+     * @return the message
+     */
+    static String locationTwice(String name, String automaton, String network, long firstLine) {
+        return "location '" + name(name) + "' is declared twice in automaton " + name(automaton) + " of network "
+                + name(network) + " (first at line " + firstLine + ")";
+    }
+
+    /**
+     * Returns the message of a location that an earlier automaton of the network declares too.
+     *
+     * @param name the name of the location
+     * @param first the name of the first automaton that declares it
+     * @param firstLine the line of its first declaration
+     * @param later the name of the automaton that declares it again
+     * @param network the name of the network
+     * @return the message
+     */
+    static String locationInTwoAutomata(String name, String first, long firstLine, String later, String network) {
+        return "location '" + name(name) + "' is declared in automaton " + name(first) + " (line " + firstLine
+                + ") and in automaton " + name(later) + " of network " + name(network);
+    }
+
+    /**
+     * Returns the message of a location that an automaton uses and does not declare.
+     *
+     * @param name the name of the location
+     * @param automaton the name of the automaton
+     * @param network the name of the network
+     * @return the message
+     */
+    static String undeclaredLocation(String name, String automaton, String network) {
+        return "location '" + name(name) + "' is not declared in automaton " + name(automaton) + " of network "
+                + name(network);
     }
 
     /**

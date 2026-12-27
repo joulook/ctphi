@@ -14,7 +14,8 @@
 
 """Random .ctm and .ctp texts, and groups of them, from fixed seeds: mostly well-formed, with
 mutations that reach the lexical rules, the syntax and reserved words, and with choices that reach
-the static checks of one file (names declared twice or not at all, intervals, repeated options and
+the static checks of one file (names declared twice or not at all, in graphs and in networks, a
+location with the name of an event, intervals, repeated options and
 budget pairs, dependent options, the events of members, bounds) and across files (declaration names
 shared by several model files, `on` to missing models, names that a model does not declare or
 declares as a proposition)."""
@@ -60,12 +61,118 @@ def _comma(items):
     return tokens
 
 
+#: Names of a network: one pool for all kinds, so that a name is often of several kinds.
+SHARED = ("a", "b", "c", "x", "y", "p", "q")
+#: More names, for locations only: the locations of a network must differ from each other and from its events.
+LOCATIONS = ("l", "m", "n", "l0", "l1", "l2", "m0", "m1", "m2")
+
+
+def _network_number(rng):
+    return TOO_LONG if rng.random() < 0.002 else rng.choice(("0", "1", "2", "3", "5", "007", "12345678901234567890"))
+
+
+def _guard(rng, atoms, clock):
+    """The tokens of a guard of the given number of atoms, with `!` and parentheses."""
+    if atoms == 1:
+        if rng.random() < 0.2:
+            tokens = [rng.choice(("true", "false"))]
+        else:
+            tokens = [clock(), rng.choice(("<", "<=", "==", ">=", ">")), _network_number(rng)]
+    else:
+        left = rng.randint(1, atoms - 1)
+        tokens = _guard(rng, left, clock) + [rng.choice(("&&", "||"))] + _guard(rng, atoms - left, clock)
+    if rng.random() < 0.25:
+        tokens = ["("] + tokens + [")"]
+    return ["!"] + tokens if rng.random() < 0.15 else tokens
+
+
+def _network(rng, name):
+    """The tokens of a network of one to three automata. With small probabilities a name is repeated,
+    not declared, a reserved word, or a location with the name of an event or of another automaton's
+    location."""
+    word = rng.choice(("true", "fresh"))
+
+    def names(low, high):
+        chosen = rng.sample(SHARED, rng.randint(low, high))
+        roll = rng.random()
+        if chosen and roll < 0.05:
+            chosen[rng.randrange(len(chosen))] = word
+        elif chosen and roll < 0.1:
+            chosen.append(rng.choice(chosen))
+        elif roll < 0.13:
+            chosen += [word, word]
+        return chosen
+
+    def use(declared, others=()):
+        if not declared or rng.random() < 0.01:
+            return rng.choice(("z", word) + tuple(others))
+        return rng.choice(declared)
+
+    events, clocks, channels = names(0, 3), names(0, 3), names(0, 2)
+    tokens = ["network", name, "{", "events"] + _comma(events) + [";", "clocks"] + _comma(clocks) + [";"]
+    if channels:
+        tokens += ["channels"] + _comma(channels) + [";"]
+    free = [text for text in SHARED + LOCATIONS if text not in events]
+    rng.shuffle(free)
+    common = rng.choice(events + ["s", word]) if rng.random() < 0.08 else None
+    automata = []
+    used = []
+    for _ in range(rng.randint(1, 3)):
+        automaton = rng.choice(automata) if automata and rng.random() < 0.03 else rng.choice(("A", "B", "C", "x"))
+        if automaton in automata and rng.random() < 0.9:
+            automaton += str(len(automata))
+        if rng.random() < (0.4 if word in automata else 0.04):
+            automaton = word
+        automata.append(automaton)
+        locations = [free.pop() for _ in range(rng.randint(1, 4))]
+        roll = rng.random()
+        if roll < 0.03:
+            locations.append(rng.choice(locations))
+        elif roll < 0.05 and used:
+            locations.append(rng.choice(used))
+        elif roll < 0.07 and events:
+            locations.append(rng.choice(events))
+        elif roll < 0.10:
+            locations += [word] * rng.randint(1, 2)
+        if common:
+            locations.append(common)
+        tokens += ["automaton", automaton, "{"]
+        for location in locations:
+            tokens += ["location", location]
+            if clocks and rng.random() < 0.4:
+                for index in range(rng.randint(1, 3)):
+                    tokens += ["&&" if index else "inv", use(clocks), rng.choice(("<", "<=")), _network_number(rng)]
+            tokens += [";"]
+        tokens += ["init", use(locations, used), ";"]
+        for _ in range(rng.randint(0, 5)):
+            tokens += ["edge", use(locations, used), "->", use(locations, used)]
+            if rng.random() < 0.5:
+                tokens += ["guard"]
+                if clocks:
+                    tokens += _guard(rng, rng.randint(1, 6), lambda: use(clocks))
+                else:
+                    tokens += [rng.choice(("true", "false"))]
+            if channels and rng.random() < 0.6:
+                tokens += ["sync", use(channels), rng.choice("!?")]
+            if clocks and rng.random() < 0.4:
+                tokens += ["reset"] + _comma([use(clocks) for _ in range(rng.randint(1, 3))])
+            if rng.random() < 0.5:
+                tokens += ["emit", "{"] + _comma([use(events) for _ in range(rng.randint(0, 3))]) + ["}"]
+            tokens += [";"]
+        tokens += ["}"]
+        used += locations
+    return tokens + ["}"]
+
+
 def _declaration(rng, name, events_pool=EVENTS[:3], props_pool=("p", "s", "t")):
-    """The tokens of one declaration: mostly a dtg, sometimes a network or an rdtg (unavailable).
+    """The tokens of one declaration: a dtg, a network, or sometimes an rdtg (unavailable).
     A dtg may repeat an event, a proposition or a state, declare a proposition that is an event,
     use undeclared names in labels, edges and `init`, or give an edge an empty interval."""
-    if rng.random() < 0.12:
-        return [rng.choice(("network", "rdtg")), name, "{", "events", "a", ";", "{", "}", "}"]
+    kind = rng.random()
+    if kind < 0.1:
+        return ["rdtg", name, "{", "events", "a", ";", "{", "}", "}"]
+    if kind < 0.5:
+        return _network(rng, name)
     events = rng.sample(events_pool, rng.randint(0, len(events_pool)))
     if events and rng.random() < 0.1:
         events.append(rng.choice(events + ["true"]))

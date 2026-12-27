@@ -500,6 +500,6 @@ can have written a report that a restriction refuses. The restrictions made so f
 - The paths of all inputs of a report are pairwise distinct (section 3, `inputs`); earlier drafts
   required this of the certificates only.
 - A name taken from an input and quoted in a diagnostic's message (a model, component, declaration,
-  check, clock, event, label, proposition, state or label element, or a `--check` id) has at most 32
-  code points; a longer name is written as its first 32 code points followed by `...` (section 3,
-  Diagnostics). Earlier drafts quoted names whole.
+  automaton, check, clock, channel, event, label, proposition, location, state or label element, or a
+  `--check` id) has at most 32 code points; a longer name is written as its first 32 code points
+  followed by `...` (section 3, Diagnostics). Earlier drafts quoted names whole.

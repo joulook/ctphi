@@ -29,6 +29,7 @@ import io.github.joulook.ctphi.core.api.Ext;
 import io.github.joulook.ctphi.core.api.InvalidDeclaration;
 import io.github.joulook.ctphi.core.api.LimitExceeded;
 import io.github.joulook.ctphi.core.api.ModelDeclaration;
+import io.github.joulook.ctphi.core.api.NetworkDeclaration;
 import io.github.joulook.ctphi.core.api.UnavailableDeclaration;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -271,29 +272,30 @@ class ModelReaderTest {
     }
 
     @Test
-    void networkAndRdtgDeclarationsAreRefusedButKeepTheirNamesAndBodiesAreTokenized() throws IOException {
+    void aNetworkIsReadAndAnRdtgIsRefusedButKeepsItsNameAndItsBodyIsTokenized() throws IOException {
         Budget budget = Budget.unlimited();
         Path path = write("m.ctm", "network N { events a; clocks ; automaton A { location l; init l; } }\n"
                 + "dtg N { events a; state q; init q; }\nrdtg R { events e; { } }\n");
         try (ModelFile file = read(path, budget)) {
             assertEquals(List.of(
-                    "1:1 E-FEATURE-UNAVAILABLE 'network' declarations are not implemented in this build",
                     "2:5 E-CTM-NAME-DUP declaration 'N' is declared twice in " + path + " (first at line 1)",
                     "3:1 E-FEATURE-UNAVAILABLE 'rdtg' declarations are not implemented in this build"),
                     listed(found));
             assertEquals(3, file.declarations().size());
-            UnavailableDeclaration network = (UnavailableDeclaration) file.declarations().get(0);
-            assertEquals(48 + 64 + 104, network.accountedBytes(),
-                    "a declaration object, its reservation and its one-character name leaf");
-            assertEquals(216, file.declarations().get(2).accountedBytes());
+            NetworkDeclaration network = (NetworkDeclaration) file.declarations().get(0);
+            assertEquals(1288, network.accountedBytes());
             assertEquals(ModelDeclaration.Kind.NETWORK, network.kind());
             assertEquals("N", network.name().text());
             assertTrue(file.declarations().get(1) instanceof InvalidDeclaration, "a later name is still read");
-            assertEquals(ModelDeclaration.Kind.RDTG, file.declarations().get(2).kind());
+            UnavailableDeclaration rdtg = (UnavailableDeclaration) file.declarations().get(2);
+            assertEquals(48 + 64 + 104, rdtg.accountedBytes(),
+                    "a declaration object, its reservation and its one-character name leaf");
+            assertEquals(ModelDeclaration.Kind.RDTG, rdtg.kind());
+            assertEquals("R", rdtg.name().text());
         }
         assertEquals(0, budget.accountedMemory());
-        assertEquals(List.of("1:1 E-FEATURE-UNAVAILABLE 'network' declarations are not implemented in this build",
-                "2:1 E-CTM-SYNTAX expected '}', found end of file"), diagnostics("network N { events a;\n"));
+        assertEquals(List.of("2:1 E-CTM-SYNTAX expected 'clocks', found end of file"),
+                diagnostics("network N { events a;\n"));
         assertEquals(List.of("1:1 E-FEATURE-UNAVAILABLE 'rdtg' declarations are not implemented in this build",
                 "1:12 E-CTM-SYNTAX expected '}', found character U+0025"), diagnostics("rdtg R { x %"));
         assertEquals(List.of("1:1 E-FEATURE-UNAVAILABLE 'rdtg' declarations are not implemented in this build",
@@ -332,6 +334,23 @@ class ModelReaderTest {
     }
 
     @Test
+    void afterACommaOfAListOnlyANameIsExpected() throws IOException {
+        assertEquals(List.of("1:19 E-CTM-SYNTAX expected a name, found ';'"),
+                diagnostics("dtg M { events a, ; state q; init q; }"));
+        assertEquals(List.of("1:28 E-CTM-SYNTAX expected a location or a name, found ';'"),
+                diagnostics("dtg M { events a; props p, ; state q; init q; }"));
+        assertEquals(List.of("1:30 E-CTM-SYNTAX expected a location or a name, found '}'"),
+                diagnostics("dtg M { events a; state q {a,}; init q; }"));
+    }
+
+    @Test
+    void theBracesAfterAStateMayBeEmpty() throws IOException {
+        assertEquals(List.of(), diagnostics("dtg M { events a; state q {}; edge q -> q [0,1]; init q; }"));
+        assertEquals(List.of("1:28 E-CTM-SYNTAX expected '}', a location or a name, found ';'"),
+                diagnostics("dtg M { events a; state q {;"));
+    }
+
+    @Test
     void encodingAndLexicalErrorsHaveTheirOwnCodesAndPositions() throws IOException {
         assertEquals(List.of("1:41 E-CTM-SYNTAX expected ',' or '}', found '@'"),
                 diagnostics("dtg M { events ; props p; state q {Left @ 0}; init q; }"));
@@ -366,13 +385,17 @@ class ModelReaderTest {
 
     @Test
     void anUnavailableDeclarationIsSkippedWithEveryTokenOfItsBodyAndItsEndIsFound() throws IOException {
-        String network = "1:1 E-FEATURE-UNAVAILABLE 'network' declarations are not implemented in this build";
-        assertEquals(List.of(network), diagnostics("network N { events a; clocks ; channels c; automaton A { location l;"
-                + " init l; edge l -> l sync c ?; } automaton B { location m; init m; edge m -> m sync c !; } }"));
-        assertEquals(List.of(network, "1:22 E-CTM-SYNTAX expected '}', found end of file"),
+        String rdtg = "1:1 E-FEATURE-UNAVAILABLE 'rdtg' declarations are not implemented in this build";
+        String body = " N { events a; clocks ; channels c; automaton A { location l;"
+                + " init l; edge l -> l sync c ?; } automaton B { location m; init m; edge m -> m sync c !; } }";
+        assertEquals(List.of(rdtg), diagnostics("rdtg" + body));
+        assertEquals(List.of(rdtg, "1:19 E-CTM-SYNTAX expected '}', found end of file"),
+                diagnostics("rdtg N { events a;"));
+        assertEquals(List.of(rdtg, "2:1 E-CTM-SYNTAX expected '}', found end of file"),
+                diagnostics("rdtg N { events a;\n"));
+        assertEquals(List.of(), diagnostics("network" + body), "a network is read");
+        assertEquals(List.of("1:22 E-CTM-SYNTAX expected 'clocks', found end of file"),
                 diagnostics("network N { events a;"));
-        assertEquals(List.of(network, "2:1 E-CTM-SYNTAX expected '}', found end of file"),
-                diagnostics("network N { events a;\n"));
     }
 
     @Test
