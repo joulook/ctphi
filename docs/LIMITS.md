@@ -26,10 +26,11 @@ Very large arrays need more room under G1, usually the default collector of the 
 such an array in heap regions of its own and rounds its size up to whole regions; ctphi accounts
 only for the array itself. An input that makes very large arrays, for example a component with
 more than a hundred thousand edges, can therefore keep noticeably more heap than ctphi accounts:
-about 1.7 times as much in one measured case, where the heap ran out well before the limit was
-reached. For such inputs, give the heap about twice the memory limit, or choose another collector,
-for example with `JAVA_OPTS="-XX:+UseParallelGC -Xmx4g"`; under the parallel collector the
-measured runs of that case ended at the limit. As above, no margin is guaranteed.
+about 1.8 times as much in the worst case measured, where the heap ran out well before the limit
+was reached, and about 2 times on heaps too large for compressed references. For such inputs, give
+the heap about twice the memory limit, or choose another collector, for example with
+`JAVA_OPTS="-XX:+UseParallelGC -Xmx4g"`; under the parallel collector the measured runs of that
+case ended at the limit. As above, no margin is guaranteed.
 
 ## Length of an input argument
 
