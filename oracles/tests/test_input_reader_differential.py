@@ -16,6 +16,7 @@
 diff/, by their canonical dumps, and the reader in diff/ against results worked out by hand."""
 
 import os
+import re
 import tempfile
 import unittest
 
@@ -391,6 +392,172 @@ GROUPS = [
 ]
 
 
+_NETWORK = ("network N { events a, b; clocks x, y; channels c; automaton A { location l; location m; init l; ", " } }")
+_ONE = " automaton A { location l; init l; } }"
+_BOUND = "network N { events a; clocks x; automaton A { location l inv "
+_BIG = "9" * 1001
+# Names of 40 characters, as tuples that are joined to fill in a text.
+_LONG = ("n" * 40,)
+_OTHER = ("m" * 40,)
+_CLOCK_TRUE = ("network N { events a; clocks true; automaton A { location l; init l; edge l -> l guard true; "
+               "edge l -> l guard !true; } }")
+
+
+def _edge(text):
+    return _NETWORK[0] + "edge l -> m" + text + _NETWORK[1]
+
+
+#: Texts of model files with networks, with the place and code (without `E-CTM-`) of each diagnostic.
+#: Every declaration is a network; `valid` or `invalid` tells whether the last one is kept.
+NETWORK_FILES = [
+    # Accepted forms.
+    ("network N { events a, b; clocks x; channels c; automaton A { location l0 inv x <= 1; location l1; init l0; "
+     "edge l0 -> l1 guard x == 1 sync c! emit {a}; }\nautomaton B { location m0; location m1; init m0; "
+     "edge m0 -> m1 sync c? reset x emit {b}; } }", "valid", []),
+    ("network N { events a; clocks ;" + _ONE, "valid", []),
+    (_edge(" guard x == 007 || !x < 3 && y >= 2 emit {a};"), "valid", []),
+    (_edge(" guard (x < 1 || true) && !(y <= 2);"), "valid", []),
+    (_edge(" guard true; edge l -> m guard (true); edge l -> m guard !false; edge l -> m guard true && true;"),
+     "valid", []),
+    (_edge(" guard false;"), "valid", []),
+    (_edge(" guard x > 1 sync c ! reset x, y emit {a, b};"), "valid", []),
+    ("network network { events events, guard; clocks reset, sync; channels emit; automaton automaton { "
+     "location location inv reset <= 3; location init; init location; edge location -> init guard sync < 1 "
+     "sync emit! reset reset, sync emit {events}; } }", "valid", []),
+    (_edge(" reset x, x emit {a, a}; edge m -> l reset x emit {a};"), "valid", []),
+    ("network N { events a; clocks x, y; automaton A { location l inv x <= 3 && x < 5 && y <= 0; init l; } }",
+     "valid", []),
+    ("network N { events ; clocks ; automaton A { location l; init l; edge l -> l emit {}; } }", "valid", []),
+    ("network N { events ; clocks ; channels unused, c; automaton A { location l; init l; edge l -> l sync c!; } "
+     "automaton B { location m; init m; edge m -> m sync c!; } "
+     "automaton C { location n; init n; edge n -> n sync c!; } }", "valid", []),
+    ("network N { events a, b, c; clocks ; automaton A { location l; init l; edge l -> l emit {c}; } "
+     "automaton B { location m; init m; edge m -> m emit {a}; } }", "valid", []),
+    ("network N { events ; clocks x; automaton A { location l inv x <= " + "9" * 1000 + "; init l; "
+     "edge l -> l guard x > 0" + "9" * 999 + "; } }", "valid", []),
+    ("network c { events c; clocks c; channels c; automaton c { location l; init l; edge l -> l guard c < 1 sync c! "
+     "reset c emit {c}; } }", "valid", []),
+    # Outside the grammar.
+    ("network { events a; }", "failed", ["1:9 SYNTAX"]),
+    ("network N { clocks ; events a; }", "failed", ["1:13 SYNTAX"]),
+    ("network N { events a;" + _ONE, "failed", ["1:23 SYNTAX"]),
+    ("network N { events a; clocks ; channels ;" + _ONE, "failed", ["1:41 SYNTAX"]),
+    ("network N { events a; clocks ; }", "failed", ["1:32 SYNTAX"]),
+    ("network N { events a; clocks ; automaton A { init l; } }", "failed", ["1:46 SYNTAX"]),
+    ("network N { events a; clocks ; automaton A { location l; } }", "failed", ["1:58 SYNTAX"]),
+    ("network N { events a; clocks ; automaton A { location l; init l; location m; } }", "failed", ["1:66 SYNTAX"]),
+    ("network N { events a; clocks ; automaton A { location l; edge l -> l; init l; } }", "failed", ["1:58 SYNTAX"]),
+    ("network N { events a; clocks ; automaton A { location l init l; } }", "failed", ["1:57 SYNTAX"]),
+    (_NETWORK[0] + "edge l -> m;", "failed", ["1:109 SYNTAX"]),
+    (_BOUND + "true; init l; } }", "failed", ["1:62 RESERVED", "1:66 SYNTAX"]),
+    (_BOUND + "x == 0; init l; } }", "failed", ["1:64 SYNTAX"]),
+    (_BOUND + "x <= 1 || x < 2; init l; } }", "failed", ["1:69 SYNTAX"]),
+    (_BOUND + "x <= -1; init l; } }", "failed", ["1:67 SYNTAX"]),
+    (_BOUND + "(x <= 1); init l; } }", "failed", ["1:62 SYNTAX"]),
+    (_edge(" guard x != 1;"), "failed", ["1:117 SYNTAX"]),
+    (_edge(" guard x - y < 1;"), "failed", ["1:117 SYNTAX"]),
+    (_edge(" guard 3 < x;"), "failed", ["1:115 SYNTAX"]),
+    (_edge(" guard true < 3;"), "failed", ["1:120 SYNTAX"]),
+    (_edge(" guard x;"), "failed", ["1:116 SYNTAX"]),
+    (_edge(" guard ;"), "failed", ["1:115 SYNTAX"]),
+    (_edge(" guard (x < 1;"), "failed", ["1:121 SYNTAX"]),
+    (_edge(" guard x < 1);"), "failed", ["1:120 SYNTAX"]),
+    (_edge(" guard x = 1;"), "failed", ["1:117 SYNTAX"]),
+    (_edge(" sync c;"), "failed", ["1:115 SYNTAX"]),
+    (_edge(" sync !c;"), "failed", ["1:114 SYNTAX"]),
+    (_edge(" emit {c@0};"), "failed", ["1:115 SYNTAX"]),
+    (_edge(" emit a;"), "failed", ["1:114 SYNTAX"]),
+    (_edge(" emit {a,};"), "failed", ["1:117 SYNTAX"]),
+    (_edge(" reset x guard x < 1;"), "failed", ["1:117 SYNTAX"]),
+    (_edge(" emit {a} reset x;"), "failed", ["1:118 SYNTAX"]),
+    (_edge(" reset ;"), "failed", ["1:115 SYNTAX"]),
+    (_edge(" [1,1];"), "failed", ["1:109 SYNTAX"]),
+    ("network N { events a, a; clocks x; automaton A { location l inv x <= " + _BIG + "; init l; } }", "failed",
+     ["1:70 NUMBER"]),
+    (_edge(" guard x < " + _BIG + ";"), "failed", ["1:119 NUMBER"]),
+    ("network N { events a, a; clocks true; automaton A { location l; init z; } } x", "failed",
+     ["1:33 RESERVED", "1:77 SYNTAX"]),
+    # Names declared twice or not at all.
+    ("network N { events a, b, a; clocks x, x; channels c, c, c;" + _ONE, "invalid",
+     ["1:26 DUP", "1:39 DUP", "1:54 DUP", "1:57 DUP"]),
+    ("network N { events a; clocks ; automaton A { location l; location l; init l; } }", "invalid", ["1:67 DUP"]),
+    ("network N { events a; clocks ; automaton A { location l; init l; } automaton B { location l; init l; } }",
+     "invalid", ["1:91 DUP"]),
+    ("network N { events a; clocks ; automaton A { location l; init l; } automaton B { location l; location l; "
+     "init l; } }", "invalid", ["1:91 DUP", "1:103 DUP"]),
+    ("network N { events a; clocks ; automaton A { location a; location a; init a; } }", "invalid",
+     ["1:55 EVENT-LOC", "1:67 EVENT-LOC"]),
+    ("network N { events a; clocks x; channels c; automaton A { location l inv z <= 1 && z < 2; init k; edge l -> n "
+     "guard z < 1 || x < 1 && !z > 3 sync d! reset z, x, z emit {e, a, e}; edge n -> l; } }", "invalid",
+     ["1:%d UNDECLARED" % column for column in (74, 84, 96, 109, 117, 136, 147, 156, 162, 170, 176, 185)]),
+    ("network N { events a; clocks ; automaton A { location l; init l; } automaton B { location m; init l; "
+     "edge m -> l; } }", "invalid", ["1:99 UNDECLARED", "1:112 UNDECLARED"]),
+    ("network N { events a; clocks ; automaton A { location l; init l; } automaton A { location l; init l; } }",
+     "invalid", ["1:78 DUP", "1:91 DUP"]),
+    ("network N { events a, a; clocks true; automaton A { location l; init z; } }", "invalid",
+     ["1:23 DUP", "1:33 RESERVED", "1:70 UNDECLARED"]),
+    (_edge(" guard x < 3 && z < 4 && (true || z == 1);"), "invalid", ["1:124 UNDECLARED", "1:142 UNDECLARED"]),
+    ("network N { events a; clocks ; automaton A { location a; init a; } automaton B { location a; init a; } }",
+     "invalid", ["1:55 EVENT-LOC", "1:91 EVENT-LOC"]),
+    ("network N { events a,\na,\na; clocks ;\nautomaton A { location l;\nlocation l; init l; }\n"
+     "automaton B { location l;\nlocation l;\nlocation l; init l; }\nautomaton C { location l;\n"
+     "location l; init l; } }\n", "invalid",
+     ["2:1 DUP", "3:1 DUP", "5:10 DUP", "6:24 DUP", "7:10 DUP", "8:10 DUP", "9:24 DUP", "10:10 DUP"]),
+    ("network N { events a; clocks ; automaton A { location l; init l; }\nautomaton B { location l; init l; } }",
+     "invalid", ["2:24 DUP"]),
+    # Names longer than a message shows.
+    ("network %s { events %s, %s; clocks ; automaton A { location %s; init z; edge %s -> %s sync %s?; } }"
+     % (_LONG * 4 + _OTHER * 3), "invalid",
+     ["1:101 DUP", "1:175 EVENT-LOC", "1:222 UNDECLARED", "1:230 UNDECLARED", "1:274 UNDECLARED", "1:320 UNDECLARED"]),
+    ("network %s { events e; clocks ; automaton %s { location %s; location %s; init %s; } "
+     "automaton %s { location %s; init %s; } }" % (_LONG * 5 + _OTHER + _LONG * 2), "invalid",
+     ["1:184 DUP", "1:337 DUP"]),
+    # Reserved words: declared, they count as declared.
+    (_CLOCK_TRUE, "valid", ["1:30 RESERVED"]),
+    ("network N { events true, true; clocks ; automaton A { location l; init l; edge l -> l emit {true}; } }",
+     "valid", ["1:20 RESERVED", "1:26 RESERVED", "1:93 RESERVED"]),
+    ("network N { events a; clocks fresh; automaton A { location l inv fresh <= 1; init l; edge l -> l "
+     "guard fresh < 1 reset fresh; } }", "valid",
+     ["1:30 RESERVED", "1:66 RESERVED", "1:104 RESERVED", "1:120 RESERVED"]),
+    ("network true { events a; clocks ;" + _ONE, "valid", ["1:9 RESERVED"]),
+    ("network N { events a; clocks x, y; automaton A { location true inv x <= 1; location true inv y <= 2; "
+     "init true; } }", "valid", ["1:59 RESERVED", "1:85 RESERVED", "1:107 RESERVED"]),
+    ("network N { events a; clocks ; automaton A { location true; init true; } automaton B { location true; "
+     "init true; } }", "invalid", ["1:55 RESERVED", "1:66 RESERVED", "1:97 RESERVED", "1:108 RESERVED"]),
+    ("network N { events true; clocks ; automaton true { location true; init l; } }", "invalid",
+     ["1:20 RESERVED", "1:45 RESERVED", "1:61 RESERVED", "1:72 UNDECLARED"]),
+    ("network N { events true; clocks ; automaton A { location true; init true; } }", "invalid",
+     ["1:20 RESERVED", "1:58 RESERVED", "1:69 RESERVED"]),
+    ("network N { events a; clocks ; automaton true { location l; init l; } automaton true { location m; init m; } }",
+     "invalid", ["1:42 RESERVED", "1:81 RESERVED"]),
+    (_edge(" guard fresh < 3;"), "invalid", ["1:115 RESERVED"]),
+    (_NETWORK[0] + "edge l -> true sync fresh! reset z emit {true, z};" + _NETWORK[1], "invalid",
+     ["1:107 RESERVED", "1:117 RESERVED", "1:130 UNDECLARED", "1:138 RESERVED", "1:144 UNDECLARED"]),
+    # Several declarations.
+    ("dtg N { events a; state q; init q; }\nnetwork M { events a, a; clocks ;" + _ONE + "\nnetwork N { events a; "
+     "clocks ;" + _ONE, "invalid", ["2:23 DUP", "3:9 NAME-DUP"]),
+]
+
+_VALID_NETWORK = "network N { events a; clocks ;" + _ONE
+_INVALID_NETWORK = "network N { events a, b, a; clocks x, x; channels c, c, c;" + _ONE
+_CHECKS = (("check C on N { sd(p,q,0,1); }", []), ("check C on N time dense { sd(p,q,0,1); }", []),
+           ("check C on N { ec(a,b); }", ["diag 1 1:16 E-CTP-CAUSAL"]),
+           ("check C on N names identity { sd(a,b,0,1); }", ["diag 1 1:14 E-CTP-OPTION"]),
+           ("check C { sd(a,b,0,1); }", []))
+_DTG = "dtg %s { events a; state q; init q; }"
+
+#: Groups of files with networks, and their diagnostics across files.
+NETWORK_GROUPS = [([("M.ctm", model.encode()), ("P.ctp", text.encode())], expected)
+                  for model in (_VALID_NETWORK, _INVALID_NETWORK) for text, expected in _CHECKS] + [
+    ([("f.ctm", _VALID_NETWORK.encode()), ("g.ctm", (_DTG % "N").encode()), ("P.ctp", b"")],
+     ["diag 1 1:5 E-CTM-NAME-DUP"]),
+    ([("f.ctm", (_DTG % "N").encode()), ("g.ctm", _VALID_NETWORK.encode()), ("P.ctp", b"")],
+     ["diag 1 1:9 E-CTM-NAME-DUP"]),
+    ([("f.ctm", _VALID_NETWORK.encode()), ("g.ctm", (_DTG % "M").encode()), ("P.ctp", b"check C { sd(a,b,0,1); }")],
+     ["diag 2 1:7 E-CTP-ON"]),
+]
+
+
 class ReferenceTest(unittest.TestCase):
     """The reader in diff/ on cases worked out by hand from the lexical rules, the grammar and the
     static checks."""
@@ -517,6 +684,98 @@ class ReferenceTest(unittest.TestCase):
         self.assertLessEqual({"skipped", "E-CTM-NAME-DUP", "E-CTP-ON", "E-CTP-UNKNOWN-NAME", "E-CTP-NOT-EVENT",
                               "E-CTP-DENSE", "E-CTP-CAUSAL", "E-CTP-OPTION"}, outcomes)
 
+    def test_the_networks_of_model_files(self):
+        for text, outcome, expected in NETWORK_FILES:
+            with self.subTest(text=text[:200]):
+                reading = input_reader.read(text.encode("ascii"), "CTM")
+                self.assertEqual(["%d:%d %s" % (line, column, code[len("E-CTM-"):])
+                                  for line, column, code in sorted(reading.diagnostics)], expected)
+                self.assertEqual("failed" if not reading.parsed else "valid" if reading.items[-1].valid
+                                 else "invalid", outcome)
+
+    def test_an_accepted_network_is_dumped_whole(self):
+        lines = input_reader.dump(NETWORK_FILES[2][0].encode("ascii"), "CTM")
+        self.assertEqual(lines, [
+            "file parsed", "network N", "locations named", "component A", "clocks x y", "channels", "events a", "props",
+            "location l {} []", "location m {} []", "initial l", "edge l or(x=7,and(not(x<3),y>=2)) {a} - {} m",
+            "clocks x y", "channels c", "events a b", "props", "map 0 clocks 0 1", "map 0 channels", "map 0 events 0",
+            "map 0 props"])
+
+    def test_a_guard_names_the_constant_true_also_beside_a_clock_of_that_name(self):
+        self.assertEqual(input_reader.dump(_CLOCK_TRUE.encode("ascii"), "CTM"), [
+            "file parsed", "diag 1:30 E-CTM-RESERVED", "network N", "locations named", "component A", "clocks",
+            "channels", "events", "props", "location l {} []", "initial l", "edge l - {} - {} l",
+            "edge l not(true) {} - {} l", "clocks true", "channels", "events a", "props", "map 0 clocks",
+            "map 0 channels", "map 0 events", "map 0 props"])
+
+    def test_checks_on_networks_across_files(self):
+        for files, expected in NETWORK_GROUPS:
+            with self.subTest(files=files):
+                self.assertEqual(input_reader.group_dump(files), expected)
+
+    def test_random_networks_reach_every_rule_and_form(self):
+        files = [random_inputs.ctm(seed) for seed in SEEDS]
+        files += [data for seed in GROUP_SEEDS for name, data in random_inputs.group(seed) if name.endswith(".ctm")]
+        met = set()
+        counts = dict.fromkeys(("valid", "handshake", "shared clock", "other numbers", "extra name"), 0)
+        guards = []
+        dumped = []
+        for data in files:
+            reading = input_reader.read(data, "CTM")
+            if reading.ended_network:
+                met.add(reading.ended_network + " in a network")
+            networks = [item for item in reading.items if item.kind == "network"]
+            for network in networks:
+                met |= network.met
+            valid = [network for network in networks if network.valid]
+            if valid and len(networks) == len(reading.items):
+                guards += re.findall(r"\bguard\b([^;]*)", data.decode("utf-8"))
+            for network in valid:
+                counts["valid"] += 1
+                lines = network.lines()
+                dumped += lines
+                signs = {}
+                for index, automaton in enumerate(network.automata):
+                    for edge in automaton.edges:
+                        if edge.channel:
+                            signs.setdefault(edge.channel.text, set()).add((index, edge.sign))
+                counts["handshake"] += any((other, "?") in uses for uses in signs.values() for index, sign in uses
+                                           if sign == "!" for other in range(len(network.automata)) if other != index)
+                clocks = [{token.text for token in automaton.clock_uses()} for automaton in network.automata]
+                counts["shared clock"] += any(a & b for i, a in enumerate(clocks) for b in clocks[:i])
+                numbers = [line.split()[3:] for line in lines if line.startswith("map ")]
+                counts["other numbers"] += any(row != [str(i) for i in range(len(row))] for row in numbers)
+                used = [set(), set(), set()]
+                for automaton in network.automata:
+                    used[0].update(token.text for token in automaton.clock_uses())
+                    used[1].update(edge.channel.text for edge in automaton.edges if edge.channel)
+                    used[2].update(token.text for edge in automaton.edges for token in edge.emissions)
+                declared = (network.clocks, network.channels, network.events)
+                counts["extra name"] += any({token.text for token in names} - use for names, use in zip(declared, used))
+        self.assertEqual(set(), {
+            "E-CTM-ENCODING in a network", "E-CTM-SYNTAX in a network", "E-CTM-NUMBER in a network",
+            "E-CTM-NAME-DUP network", "E-CTM-DUP event", "E-CTM-DUP clock", "E-CTM-DUP channel", "E-CTM-DUP automaton",
+            "E-CTM-DUP location in one automaton", "E-CTM-DUP location in two automata",
+            "E-CTM-EVENT-LOC location as event", "E-CTM-UNDECLARED clock", "E-CTM-UNDECLARED channel",
+            "E-CTM-UNDECLARED event", "E-CTM-UNDECLARED location",
+            "reserved event declared", "reserved clock declared", "reserved channel declared",
+            "reserved automaton declared", "reserved location declared", "reserved network declared",
+            "reserved event repeated", "reserved clock repeated", "reserved channel repeated",
+            "reserved location repeated", "reserved location in two automata", "reserved location as event",
+            "reserved automaton", "reserved clock", "reserved channel", "reserved event", "reserved location",
+            "event as location of two automata", "location in three automata"} - met)
+        for what, least in (("valid", 100), ("handshake", 20), ("shared clock", 20), ("other numbers", 20),
+                            ("extra name", 20)):
+            self.assertGreaterEqual(counts[what], least, what)
+        self.assertTrue(any(re.search(r"!\s*\(", guard) for guard in guards))
+        self.assertTrue(any("&&" in guard and "||" in guard and "(" not in guard for guard in guards))
+        text = "\n".join(line for line in dumped if line.startswith("edge "))
+        for sign in ("<", "<=", "=", ">=", ">"):
+            self.assertRegex(text, r"\w%s\d" % sign)
+        text = "\n".join(line for line in dumped if line.startswith("location "))
+        self.assertRegex(text, r"\w<\d")
+        self.assertRegex(text, r"\w<=\d")
+
     def test_the_generator_repeats_a_name_on_a_later_valid_dtg(self):
         # The choices that make the model generator write two declarations, the second one named
         # like the first and given the valid body of a repeated name. The first declaration is fixed,
@@ -624,6 +883,10 @@ class DifferentialTest(unittest.TestCase):
 
     def test_files_of_the_static_checks(self):
         self.compare([(name, data) for name, data, _ in NOTE_FILES])
+
+    def test_networks(self):
+        self.compare([("M.ctm", text.encode("ascii")) for text, _, _ in NETWORK_FILES])
+        self.compare_groups([files for files, _ in NETWORK_GROUPS])
 
     def test_random_model_files(self):
         self.compare([("M.ctm", random_inputs.ctm(seed)) for seed in SEEDS])

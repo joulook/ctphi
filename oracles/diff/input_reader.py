@@ -534,16 +534,18 @@ class Check:
 
 class Reading:
     """The result of reading one file: whether it was parsed, its diagnostics of parsing and of the
-    per-file static checks as (line, column, code), its tree lines, its declarations or checks, and
-    the tokens of the reserved words reported in it."""
+    per-file static checks as (line, column, code), its tree lines, its declarations or checks, the
+    tokens of the reserved words reported in it, and, for the tests, the code of the error that ended
+    the file inside a network, or None."""
 
-    def __init__(self, suffix, parsed, diagnostics, lines, items, reserved):
+    def __init__(self, suffix, parsed, diagnostics, lines, items, reserved, ended_network=None):
         self.suffix = suffix
         self.parsed = parsed
         self.diagnostics = diagnostics
         self.lines = lines
         self.items = items
         self.reserved = reserved
+        self.ended_network = ended_network
 
 
 # ---------- parsing ----------
@@ -561,6 +563,7 @@ class Parser:
         self.reserved = set()
         self.check = None
         self.atoms = None
+        self.in_network = False    # whether a network is being read, up to its closing brace
 
     def peek(self):
         if self.token is None:
@@ -708,6 +711,7 @@ class Parser:
 
     def network(self):
         keyword = self.keyword("network")
+        self.in_network = True
         network = NetworkText(keyword, self.name())
         self.expect("{")
         self.keyword("events")
@@ -724,6 +728,7 @@ class Parser:
         while self.at("automaton"):
             network.automata.append(self.automaton())
         self.expect("}")
+        self.in_network = False
         return network
 
     def automaton(self):
@@ -1142,7 +1147,8 @@ def _check_ctm(declarations, report):
         name = declaration.name
         if name.text in first:
             # Invalid even when the occurrence has only its reserved-word diagnostic.
-            report(name, "E-CTM-NAME-DUP")
+            if report(name, "E-CTM-NAME-DUP") and declaration.kind == "network":
+                declaration.met.add("E-CTM-NAME-DUP network")
             declaration.valid = False
         first.add(name.text)
         if declaration.kind == "dtg":
@@ -1404,7 +1410,8 @@ def read(data, suffix):
         items = parser.ctm() if suffix == "CTM" else parser.ctp()
     except Stop as stop:
         diagnostics = parser.diagnostics + [(stop.line, stop.column, stop.code)]
-        return Reading(suffix, False, diagnostics, [], [], parser.reserved)
+        return Reading(suffix, False, diagnostics, [], [], parser.reserved,
+                       stop.code if parser.in_network else None)
     diagnostics = list(parser.diagnostics)
 
     def report(token, code):

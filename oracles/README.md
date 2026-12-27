@@ -34,10 +34,11 @@ Layout:
   their definitions; `random_graphs.py` draws discrete timed graphs from fixed seeds;
   `testkit.py` runs the adapter. `input_reader.py` reads `.ctm` and `.ctp` files from the grammar and
   the lexical rules into the canonical dump that the adapter's `readers` command also writes;
-  `random_inputs.py` draws such files from fixed seeds. `tg_reader.py` reads Kronos component files
-  (`.tg`) from the rules of the supported subset and joins them into a network, into the dumps that
-  the adapter's `components` and `networks` commands also write; it shares no code with
-  `input_reader.py`. It is a second reading of the same rules, not a check of how Kronos itself reads
+  `random_inputs.py` draws such files, with graphs and networks, from fixed seeds. `tg_reader.py`
+  reads Kronos component files (`.tg`) from the rules of the supported subset and joins them into a
+  network, into the dumps that the adapter's `components` and `networks` commands also write; it
+  shares no code with `input_reader.py`. It is a second reading of the same rules, not a check of how
+  Kronos itself reads
   such files. Both readers are also compared on the models in `fixtures/kronos`. `random_tg.py` draws
   component files, and groups of them, from fixed seeds.
 - `schema/`: the checker of the report schema, written from
@@ -51,6 +52,7 @@ Layout:
   checks 1000 reports that the adapter builds from random valid report models and writes in both
   forms. `test_input_reader_differential.py` and `test_tg_reader_differential.py` check the two readers
   on inputs whose results were worked out by hand, check that the random inputs reach every
-  diagnostic code, and compare the dumps with those of the Java readers. For component files that is
+  diagnostic code and, for networks in model files, every use of a reserved word and every form of a
+  guard, and compare the dumps with those of the Java readers. For component files that is
   600 random files, 300 random groups of one to four files, and the inputs worked out by hand; not
   compared are the messages, the order in which diagnostics are found, and the use of memory.
