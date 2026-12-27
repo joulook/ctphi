@@ -46,11 +46,11 @@ rejected and the run ends with exit code 4, unless a failure with a higher exit 
 
 ## Names in messages
 
-A diagnostic's message quotes a name from an input (a model, component, declaration, check, clock,
-event, label, proposition, state or label element, or a `--check` id) with at most 32 code points: a
-longer name is shown as its first 32 code points followed by `...`. For a name read from an input
-file, the position of the diagnostic identifies the name in the file. A `--check` id has no position
-in a file: it is the id given on the command line.
+A diagnostic's message quotes a name from an input (a model, component, declaration, automaton, check,
+clock, channel, event, label, proposition, location, state or label element, or a `--check` id) with at
+most 32 code points: a longer name is shown as its first 32 code points followed by `...`. For a name
+read from an input file, the position of the diagnostic identifies the name in the file. A `--check` id
+has no position in a file: it is the id given on the command line.
 
 Numeric values and paths in messages are written whole. Other text that a message quotes from an
 input is shortened in the same way as a name. This includes the unexpected token of a syntax error,

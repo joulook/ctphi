@@ -884,6 +884,21 @@ class DifferentialTest(unittest.TestCase):
     def test_files_of_the_static_checks(self):
         self.compare([(name, data) for name, data, _ in NOTE_FILES])
 
+    def test_the_examples_of_the_documentation(self):
+        page = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "MODEL-FILES.md")
+        with open(page, encoding="utf-8") as source:
+            blocks = source.read().split("```\n")
+        graph, network = blocks[1].encode("utf-8"), blocks[3].encode("utf-8")
+        self.assertEqual(input_reader.dump(graph, "CTM"), [
+            "file parsed", "dtg Door", "events open close", "props lit", "state shut {}", "state opened {lit open}",
+            "state closing {close}", "edge shut opened 1 inf", "edge opened closing 2 5", "edge closing shut 0 0",
+            "init shut"])
+        lines = input_reader.dump(network, "CTM")
+        self.assertEqual(lines[:2], ["file parsed", "network Crossing"])
+        self.assertIn("edge Moving and(y>0,not(y=3)) {down} - {} Up", lines)
+        self.assertIn("edge Up - {} close? {y} Moving", lines)
+        self.compare([("M.ctm", graph), ("M.ctm", network)])
+
     def test_networks(self):
         self.compare([("M.ctm", text.encode("ascii")) for text, _, _ in NETWORK_FILES])
         self.compare_groups([files for files, _ in NETWORK_GROUPS])
