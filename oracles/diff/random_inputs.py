@@ -61,11 +61,11 @@ def _comma(items):
 
 
 def _declaration(rng, name, events_pool=EVENTS[:3], props_pool=("p", "s", "t")):
-    """The tokens of one declaration: mostly a dtg, sometimes a network or an rdtg (unavailable).
+    """The tokens of one declaration: mostly a dtg, sometimes an rdtg (unavailable).
     A dtg may repeat an event, a proposition or a state, declare a proposition that is an event,
     use undeclared names in labels, edges and `init`, or give an edge an empty interval."""
     if rng.random() < 0.12:
-        return [rng.choice(("network", "rdtg")), name, "{", "events", "a", ";", "{", "}", "}"]
+        return ["rdtg", name, "{", "events", "a", ";", "{", "}", "}"]
     events = rng.sample(events_pool, rng.randint(0, len(events_pool)))
     if events and rng.random() < 0.1:
         events.append(rng.choice(events + ["true"]))

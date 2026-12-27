@@ -26,8 +26,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Reads model files ({@code .ctm}): their {@code dtg} declarations, built into graphs, and the
- * names of {@code network} and {@code rdtg} declarations, which this build refuses.
+ * Reads model files ({@code .ctm}): their {@code dtg} declarations, built into graphs; their {@code
+ * network} declarations, built into networks of timed automata; and the names of {@code rdtg}
+ * declarations, which this build refuses.
  */
 public final class ModelReader {
 

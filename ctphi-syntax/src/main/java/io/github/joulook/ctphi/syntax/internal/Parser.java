@@ -56,7 +56,8 @@ abstract class Parser implements AutoCloseable {
     /**
      * A test hook, null in a read: run by the parsers with the name of an object just before they
      * construct it while a reservation they hold has no other owner, so that a test can make that
-     * construction fail. The names are {@code "parser lists"} and {@code "unavailable declaration"}.
+     * construction fail. The names are {@code "parser lists"}, {@code "unavailable declaration"} and
+     * {@code "invalid network"}.
      */
     static volatile Consumer<String> constructionHook;
 
@@ -325,6 +326,24 @@ abstract class Parser implements AutoCloseable {
     }
 
     /**
+     * Takes a natural number and returns its value.
+     *
+     * @return the value
+     * @throws SyntaxError if the current token is no natural number, or has more digits than a number
+     *     may have
+     * @throws IOException if the file cannot be read
+     * @throws EncodingError if the file is not well-formed UTF-8
+     */
+    final Ext naturalValue() throws SyntaxError, IOException, EncodingError {
+        if (kind() != TokenKind.NUMBER) {
+            throw unexpected(TokenKind.NUMBER.description());
+        }
+        Ext value = numberValue();
+        next();
+        return value;
+    }
+
+    /**
      * Takes one of the comparisons {@code <}, {@code <=}, {@code ==}, {@code >=} and {@code >}.
      *
      * @return the comparison
@@ -361,10 +380,15 @@ abstract class Parser implements AutoCloseable {
          */
         boolean begins();
 
+        /** Takes note that the formula has read an operator or a parenthesis; does nothing by default. */
+        default void operatorRead() {
+        }
+
         /**
          * Reads one atom at the current token.
          *
-         * @return the atom
+         * @return the atom; or null, from then on always, if the formula is no longer needed and the
+         *     rest of it is only checked
          * @throws SyntaxError if the text is no atom
          * @throws IOException if the file cannot be read
          * @throws EncodingError if the file is not well-formed UTF-8
@@ -392,7 +416,8 @@ abstract class Parser implements AutoCloseable {
      *     of its negations
      * @param end a token that may follow the formula
      * @param words the keywords that may follow the formula instead
-     * @return the formula
+     * @return the formula, or null if an atom was null; what {@code target} accounts of the formula is
+     *     then left for the caller to give back
      * @throws SyntaxError if the text is no formula, or another token follows it
      * @throws IOException if the file cannot be read
      * @throws EncodingError if the file is not well-formed UTF-8
@@ -403,6 +428,7 @@ abstract class Parser implements AutoCloseable {
         // formula, accounted in its scratch reservation until the formula is built.
         Reservation scratch = budget.reserve(0);
         try {
+            // Null once an atom is null: the rest of the formula is then only checked.
             BooleanFormula.Builder<A> builder = new BooleanFormula.Builder<>(scratch, meter);
             FormulaStacks stacks = new FormulaStacks(scratch, meter);
             long depth = 0;
@@ -410,7 +436,10 @@ abstract class Parser implements AutoCloseable {
                 // An operand: negations and groups, then an atom.
                 while (kind() == TokenKind.NOT || kind() == TokenKind.LEFT_PARENTHESIS) {
                     boolean group = kind() == TokenKind.LEFT_PARENTHESIS;
-                    stacks.pushPending(group ? FormulaStacks.GROUP : FormulaStacks.NOT, here());
+                    atoms.operatorRead();
+                    if (builder != null) {
+                        stacks.pushPending(group ? FormulaStacks.GROUP : FormulaStacks.NOT, here());
+                    }
                     if (group) {
                         depth++;
                     }
@@ -423,16 +452,25 @@ abstract class Parser implements AutoCloseable {
                     expected[own.length + 1] = TokenKind.LEFT_PARENTHESIS.description();
                     throw unexpected(expected);
                 }
-                stacks.pushOperand(builder.atom(atoms.read()));
+                A atom = atoms.read();
+                if (atom == null) {
+                    builder = null;
+                }
+                if (builder != null) {
+                    stacks.pushOperand(builder.atom(atom));
+                }
                 // After an operand: close groups, apply negations, and take a binary operator.
                 while (true) {
-                    while (stacks.topOperator() == FormulaStacks.NOT) {
+                    while (builder != null && stacks.topOperator() == FormulaStacks.NOT) {
                         // The position of a negation now belongs to the formula.
                         Position position = stacks.popPending(target);
                         stacks.replaceOperand(builder.not(stacks.topOperand(), position));
                     }
                     if (kind() == TokenKind.RIGHT_PARENTHESIS && depth > 0) {
-                        stacks.closeGroup(builder);
+                        atoms.operatorRead();
+                        if (builder != null) {
+                            stacks.closeGroup(builder);
+                        }
                         depth--;
                         next();
                     } else {
@@ -456,11 +494,16 @@ abstract class Parser implements AutoCloseable {
                     expected[words.length + 1] = TokenKind.OR.description();
                     expected[words.length + 2] = end.description();
                     throw unexpected(expected);
+                } else if (builder == null) {
+                    return null;
                 } else {
                     stacks.finish(builder);
                     return builder.build(target);
                 }
-                stacks.pushBinary(binary, builder);
+                atoms.operatorRead();
+                if (builder != null) {
+                    stacks.pushBinary(binary, builder);
+                }
                 next();
             }
         } finally {

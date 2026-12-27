@@ -18,7 +18,7 @@ test-only dump writer also writes.
 
 Phases. Reading a file is parsing (decode, tokenize, parse; an encoding error, a syntax error or a
 number of more than 1000 written digits ends the file, while a reserved word where a name is
-required and a `network` or `rdtg` declaration are reported and reading goes on) and, when parsing
+required and an `rdtg` declaration are reported and reading goes on) and, when parsing
 reaches the end of the file, the per-file static checks (those that need that file only). The
 cross-file checks run over a group of files, only when every file was parsed: declaration names
 across model files, the model of each check
@@ -31,8 +31,21 @@ Per-file dump, `dump(data, suffix)`:
     (warnings too), as `diag LINE:COLUMN CODE`, sorted by line, column and code (the code as a
     plain string);
   - if parsed, the tree: each dtg with its states, labels and edges (or `invalid NAME` for a
-    declaration with an error of its own), each network or rdtg only by its name, and each check
-    with its model, options and formula, keeping the written structure.
+    declaration with an error of its own), each network as below (or `invalid NAME`), each rdtg only
+    by its name, and each check with its model, options and formula, keeping the written structure.
+
+Network dump: `network NAME`; for each automaton `locations named` (its locations have names, not
+numbers), `component NAME`, the lists `clocks`, `channels`, `events` and `props` of the names that it
+uses, in the order of their first use in it (it has no propositions), `location NAME {} [BOUNDS]` for
+each location, `initial NAME`, and `edge SOURCE GUARD {EVENTS} CHANNEL {RESETS} TARGET` for each edge;
+then the lists `clocks`, `channels`, `events` and `props` of the network, those of the automata in
+their order and then the declared names that no automaton uses, and for each automaton the numbers in
+them of the names in its own lists, as `map INDEX KIND NUMBERS`. A set is written in code-point order;
+`-` means none; the channel is followed by `!` or `?`; a guard is written in prefix form without spaces.
+
+Names of a network. Events, clocks, channels, automata and locations are separate kinds; only a
+location may not have the name of an event. The names of a kind differ in the whole network, also the
+locations of two automata. A name that is refused as a declaration is still declared.
 
 Cross-file dump, `group_dump(files)`, for model files followed by one property file: `skipped` if
 any file failed parsing, otherwise the cross-file diagnostics as `diag INDEX LINE:COLUMN CODE`,
@@ -339,6 +352,112 @@ class Declaration:
         return lines
 
 
+class Automaton:
+    """An automaton of a network as it is written, all names as tokens: its locations, each with its
+    bounds (clock, sign, number); its initial location; and its edges."""
+
+    def __init__(self, name):
+        self.name = name
+        self.locations = []  # (name token, [(clock token, "<" or "<=", number token)])
+        self.init = None
+        self.edges = []
+
+    def clock_uses(self):
+        """The clock tokens in the order written, those of a repeated location left out."""
+        seen = set()
+        for location, bounds in self.locations:
+            if location.text not in seen:
+                yield from (clock for clock, _, _ in bounds)
+            seen.add(location.text)
+        for edge in self.edges:
+            yield from edge.guard_clocks
+            yield from edge.resets
+
+
+class NetworkEdge:
+    """An edge of an automaton: the tokens of its locations, its guard as a tree of `_text` with its
+    clock tokens, its channel token and sign, and the tokens of its two lists."""
+
+    def __init__(self, source, target):
+        self.source = source
+        self.target = target
+        self.guard = None
+        self.guard_clocks = []
+        self.channel = None
+        self.sign = ""
+        self.resets = []
+        self.emissions = []
+
+
+class NetworkText(Declaration):
+    """A network declaration as it is written; the inherited `events` are its events."""
+
+    def __init__(self, keyword, name):
+        super().__init__("network", keyword, name)
+        self.clocks = []
+        self.channels = []
+        self.automata = []
+        self.met = set()    # the situations of the checks that this declaration met, for the tests
+
+    def lines(self):
+        if not self.valid:
+            return ["invalid " + self.name.text]
+        lines = ["network " + self.name.text]
+        tables = []
+        for automaton in self.automata:
+            clocks = _distinct(automaton.clock_uses())
+            channels = _distinct(edge.channel for edge in automaton.edges if edge.channel)
+            events = _distinct(token for edge in automaton.edges for token in edge.emissions)
+            tables.append((clocks, channels, events, []))
+            lines += ["locations named", "component " + automaton.name.text]
+            lines += _lists(clocks, channels, events)
+            kept = {}
+            for location, bounds in automaton.locations:
+                kept.setdefault(location.text, ",".join(c.text + sign + n.text for c, sign, n in bounds))
+            lines += ["location %s {} [%s]" % item for item in kept.items()]
+            lines.append("initial " + automaton.init.text)
+            for edge in automaton.edges:
+                guard = "-" if edge.guard in (None, "true") else _compact(edge.guard)
+                lines.append("edge %s %s {%s} %s {%s} %s" % (
+                    edge.source.text, guard, ",".join(sorted(_distinct(edge.emissions))),
+                    edge.channel.text + edge.sign if edge.channel else "-",
+                    ",".join(sorted(_distinct(edge.resets))), edge.target.text))
+        declared = (self.clocks, self.channels, self.events, [])
+        whole = [list(dict.fromkeys([text for table in tables for text in table[kind]] + _distinct(declared[kind])))
+                 for kind in range(4)]
+        lines += _lists(*whole[:3])
+        for index, table in enumerate(tables):
+            for kind, word in enumerate(("clocks", "channels", "events", "props")):
+                lines.append(" ".join(["map %d %s" % (index, word)]
+                                      + [str(whole[kind].index(text)) for text in table[kind]]))
+        return lines
+
+
+def _distinct(tokens):
+    """The texts of tokens, each once, in the order of their first occurrence."""
+    return list(dict.fromkeys(token.text for token in tokens))
+
+
+def _lists(clocks, channels, events):
+    return [" ".join(["clocks"] + clocks), " ".join(["channels"] + channels), " ".join(["events"] + events), "props"]
+
+
+def _compact(tree):
+    """The text of a guard, a tree of `_text`, as `not(X)`, `and(X,Y)` and `or(X,Y)`, without recursion."""
+    out = []
+    stack = [tree]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, str):
+            out.append(node)
+            continue
+        out.append(node[0] + "(")
+        stack += [")", node[-1]]
+        if len(node) == 3:
+            stack += [",", node[1]]
+    return "".join(out)
+
+
 class Option:
     """An option of a check: its word and keyword token; the token of its value (time, backend,
     reference, names); the event tokens and amount of a budget."""
@@ -496,7 +615,9 @@ class Parser:
         while self.peek().kind != "EOF":
             if self.at("dtg"):
                 declarations.append(self.dtg())
-            elif self.at("network") or self.at("rdtg"):
+            elif self.at("network"):
+                declarations.append(self.network())
+            elif self.at("rdtg"):
                 keyword = self.take()
                 self.diagnostics.append((keyword.line, keyword.column, "E-FEATURE-UNAVAILABLE"))
                 declaration = Declaration(keyword.text, keyword, self.name())
@@ -576,6 +697,105 @@ class Parser:
             self.expect("}")
         self.expect(";")
         return name, labels
+
+    def names(self):
+        """One or more names, separated by commas."""
+        names = [self.name()]
+        while self.peek().kind == ",":
+            self.take()
+            names.append(self.name())
+        return names
+
+    def network(self):
+        keyword = self.keyword("network")
+        network = NetworkText(keyword, self.name())
+        self.expect("{")
+        self.keyword("events")
+        network.events = [] if self.peek().kind == ";" else self.names()
+        self.expect(";")
+        self.keyword("clocks")
+        network.clocks = [] if self.peek().kind == ";" else self.names()
+        self.expect(";")
+        if self.at("channels"):
+            self.take()
+            network.channels = self.names()
+            self.expect(";")
+        network.automata.append(self.automaton())
+        while self.at("automaton"):
+            network.automata.append(self.automaton())
+        self.expect("}")
+        return network
+
+    def automaton(self):
+        self.keyword("automaton")
+        automaton = Automaton(self.name())
+        self.expect("{")
+        automaton.locations.append(self.location())
+        while self.at("location"):
+            automaton.locations.append(self.location())
+        self.keyword("init")
+        automaton.init = self.name()
+        self.expect(";")
+        while self.at("edge"):
+            automaton.edges.append(self.network_edge())
+        self.expect("}")
+        return automaton
+
+    def location(self):
+        self.keyword("location")
+        name = self.name()
+        bounds = []
+        if self.at("inv"):
+            self.take()
+            bounds.append(self.upper_bound())
+            while self.peek().kind == "&&":
+                self.take()
+                bounds.append(self.upper_bound())
+        self.expect(";")
+        return name, bounds
+
+    def upper_bound(self):
+        clock = self.name()
+        if self.peek().kind not in ("<", "<="):
+            self.fail()
+        sign = self.take().kind
+        return clock, sign, self.expect("NAT")
+
+    def network_edge(self):
+        self.keyword("edge")
+        source = self.name()
+        self.expect("->")
+        edge = NetworkEdge(source, self.name())
+        if self.at("guard"):
+            self.take()
+            edge.guard = self.formula(lambda: self.guard_atom(edge.guard_clocks))
+        if self.at("sync"):
+            self.take()
+            edge.channel = self.name()
+            if self.peek().kind not in ("!", "?"):
+                self.fail()
+            edge.sign = self.take().kind
+        if self.at("reset"):
+            self.take()
+            edge.resets = self.names()
+        if self.at("emit"):
+            self.take()
+            self.expect("{")
+            edge.emissions = [] if self.peek().kind == "}" else self.names()
+            self.expect("}")
+        self.expect(";")
+        return edge
+
+    def guard_atom(self, clocks):
+        """An atom of a guard: a constant, or the comparison of a clock with a number."""
+        if self.at("true") or self.at("false"):
+            return self.take().text
+        clocks.append(self.name())
+        sign = self.peek().kind
+        if sign not in ("<", "<=", "==", ">=", ">"):
+            self.fail()
+        self.take()
+        return clocks[-1].text + ("=" if sign == "==" else sign) + self.expect("NAT").text
 
     # ---------- .ctp ----------
 
@@ -927,6 +1147,8 @@ def _check_ctm(declarations, report):
         first.add(name.text)
         if declaration.kind == "dtg":
             _check_dtg(declaration, report)
+        elif declaration.kind == "network":
+            _check_network(declaration, report)
 
 
 def _check_dtg(declaration, report):
@@ -973,6 +1195,76 @@ def _check_dtg(declaration, report):
             error(bracket, "E-CTM-INTERVAL")
     use(declaration.init, states, "E-CTM-UNDECLARED")
     declaration.valid = declaration.valid and valid[0]
+
+
+def _check_network(network, report):
+    """The static checks of one network. `network.met` notes each situation: `CODE WHAT` for a
+    diagnostic, and for a reserved word `reserved` and what its occurrence does."""
+    def fault(token, code, what):
+        network.valid = False
+        network.met.add("%s %s" % (code, what) if report(token, code) else "reserved %s" % what)
+
+    def reserved(token, situation):
+        if token.text in RESERVED:
+            network.met.add("reserved " + situation)
+            return True
+        return False
+
+    def declare(tokens, what):
+        """The names of a list; a repeated name is an error, but for a reserved word is dropped."""
+        names = set()
+        for token in tokens:
+            if token.text not in names:
+                reserved(token, "%s declared" % what)
+                names.add(token.text)
+            elif not reserved(token, "%s repeated" % what):
+                fault(token, "E-CTM-DUP", what)
+        return names
+
+    def use(tokens, names, what):
+        for token in tokens:
+            if token.text not in names:
+                fault(token, "E-CTM-UNDECLARED", what)
+
+    reserved(network.name, "network declared")
+    events = declare(network.events, "event")
+    clocks = declare(network.clocks, "clock")
+    channels = declare(network.channels, "channel")
+    automata = set()
+    homes = {}    # for each location, how many automata declare it
+    for automaton in network.automata:
+        if automaton.name.text in automata:
+            fault(automaton.name, "E-CTM-DUP", "automaton")
+        else:
+            reserved(automaton.name, "automaton declared")
+        automata.add(automaton.name.text)
+        own = set()
+        for location, bounds in automaton.locations:
+            text = location.text
+            if text in events:
+                if text not in own and homes.get(text):
+                    network.met.add("event as location of two automata")
+                fault(location, "E-CTM-EVENT-LOC", "location as event")
+            elif text in own:
+                if not reserved(location, "location repeated"):
+                    fault(location, "E-CTM-DUP", "location in one automaton")
+            elif text in homes:
+                fault(location, "E-CTM-DUP", "location in two automata")
+                if homes[text] == 2:
+                    network.met.add("location in three automata")
+            else:
+                reserved(location, "location declared")
+            if text not in own:
+                homes[text] = homes.get(text, 0) + 1
+            own.add(text)
+            use([clock for clock, _, _ in bounds], clocks, "clock")
+        use([automaton.init], own, "location")
+        for edge in automaton.edges:
+            use([edge.source, edge.target], own, "location")
+            use(edge.guard_clocks, clocks, "clock")
+            use([edge.channel] if edge.channel else [], channels, "channel")
+            use(edge.resets, clocks, "clock")
+            use(edge.emissions, events, "event")
 
 
 def _check_ctp(checks, report):
@@ -1174,7 +1466,7 @@ def group_dump(files):
 
         for check in reading.items:
             model = _resolve(check, models, reading.reserved, report)
-            if model is not None and model.kind == "dtg":
+            if model is not None and model.kind != "rdtg":
                 _check_names(check, model, report)
     return ["diag %d %d:%d %s" % diagnostic for diagnostic in sorted(diagnostics)]
 
@@ -1195,18 +1487,21 @@ def _resolve(check, models, reserved, report):
 
 
 def _check_names(check, model, report):
-    """The cross-file checks of a check on a dtg: the effective options that need the model, causal
-    members, and every name of the check against the dtg's events and propositions."""
-    events = {token.text for token in model.events}
-    props = {token.text for token in model.props} - events
+    """The cross-file checks of a check on a dtg or a network: the effective options that need the
+    model, causal members, and for a dtg every name of the check against its events and
+    propositions. Dense time is an error on a dtg only."""
     time = check.effective.get("time")
-    if time is not None and time.value.text == "dense":
+    if time is not None and time.value.text == "dense" and model.kind == "dtg":
         report(time.value, "E-CTP-DENSE")
     if "names" in check.effective:
         report(check.effective["names"].keyword, "E-CTP-OPTION")
     for member in check.members:
         if member.word in CAUSAL:
             report(member.keyword, "E-CTP-CAUSAL")
+    if model.kind == "network":
+        return
+    events = {token.text for token in model.events}
+    props = {token.text for token in model.props} - events
     names = list(check.events)
     for option in check.budgets:
         names += [option.e, option.f]

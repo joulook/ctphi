@@ -80,7 +80,7 @@ class ParserConstructionTest {
     @Test
     void anErrorMakingAnUnavailableDeclarationClosesItsReservation() throws IOException {
         Budget budget = Budget.unlimited();
-        try (CtmParser parser = new CtmParser(bytes("network N { }\n"), "m.ctm", budget, d -> { })) {
+        try (CtmParser parser = new CtmParser(bytes("rdtg R { }\n"), "m.ctm", budget, d -> { })) {
             List<String> seen = failAt("unavailable declaration");
             OutOfMemoryError error = assertThrows(OutOfMemoryError.class, parser::parse);
             assertEquals("injected", error.getMessage());

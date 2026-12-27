@@ -254,13 +254,15 @@ class NumberLengthTest {
     @Test
     void anUnavailableDeclarationTakesNoNumber() throws IOException {
         Budget budget = Budget.unlimited();
-        try (ModelFile file = model(input("network N { events a; clocks x; automaton A { location l inv x <= "
+        try (ModelFile file = model(input("rdtg N { events a; clocks x; automaton A { location l inv x <= "
                 + D1001 + "; init l; } }"), budget)) {
             assertTrue(file.parsed());
         }
         assertEquals(1, found.size(), found::toString);
         assertTrue(found.get(0).startsWith("1:1 E-FEATURE-UNAVAILABLE "), found.get(0));
         assertEquals(0, budget.accountedMemory());
+        assertEquals(List.of("1:67 E-CTM-NUMBER" + MESSAGE + "1001"), failedModel("network N { events a; clocks x; "
+                + "automaton A { location l inv x <= " + D1001 + "; init l; } }", budget), "a network is read");
     }
 
     @Test

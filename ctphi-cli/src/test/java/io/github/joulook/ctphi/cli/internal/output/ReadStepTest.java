@@ -301,15 +301,21 @@ class ReadStepTest {
 
     @Test
     void anUnavailableDeclarationRejectsWithExitSix() throws IOException {
-        Path model = file("M.ctm", "network N { events a; clocks ; automaton A { location l; init l; } }\n"
-                + "dtg N { events a; state q; init q; }\n");
+        String body = " N { events a; clocks ; automaton A { location l; init l; } }\n"
+                + "dtg N { events a; state q; init q; }\n";
+        Path model = file("M.ctm", "rdtg" + body);
         Path property = file("P.ctp", "");
         ReadStepRoutes.Published published = rejected(Budget.unlimited(), LEVEL_READER, model, property, null, false);
+        String twice = "M.ctm 2:5 error E-CTM-NAME-DUP declaration 'N' is declared twice in " + model
+                + " (first at line 1)";
         assertEquals(List.of(
-                "M.ctm 1:1 error E-FEATURE-UNAVAILABLE 'network' declarations are not implemented in this build",
-                "M.ctm 2:5 error E-CTM-NAME-DUP declaration 'N' is declared twice in " + model + " (first at line 1)"),
+                "M.ctm 1:1 error E-FEATURE-UNAVAILABLE 'rdtg' declarations are not implemented in this build", twice),
                 published.diagnostics());
         assertEquals(OptionalInt.of(6), published.exit());
+        file("M.ctm", "network" + body);
+        ReadStepRoutes.Published network = rejected(Budget.unlimited(), LEVEL_READER, model, property, null, false);
+        assertEquals(List.of(twice), network.diagnostics(), "a network is read");
+        assertEquals(OptionalInt.of(4), network.exit());
     }
 
     @Test

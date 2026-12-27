@@ -52,15 +52,16 @@ import java.util.function.IntConsumer;
  * all are released at the end of the declaration. The map of the declaration names of the file
  * is accounted in the same way until the file is read. The state
  * names stay, accounted by {@link DtgDeclaration#stateNameBytes}, in the declaration. A
- * {@code network} or {@code rdtg} declaration is refused at its keyword as not implemented in
- * this build; its name is kept and its body skipped to the matching brace.
+ * {@code network} is read by a {@link NetworkReader}, which has its own checks and accounting. An
+ * {@code rdtg} declaration is refused at its keyword as not implemented in this build; its name is
+ * kept and its body skipped to the matching brace.
  *
  * <p>Static checks, run while the file is parsed: a name declared twice in a dtg (the first one
  * counts), an event that is also a proposition (only that diagnostic), a name used but not
- * declared, an edge interval whose lower bound is above its upper bound, and a declaration name
- * given twice in the file (against its first declaration; the later one is still read and
- * checked). An occurrence of a reserved word gets its diagnostic of reading and no other; as a
- * declaration it still counts.
+ * declared, an edge interval whose lower bound is above its upper bound, and the name of a
+ * declaration of any kind given twice in the file (against its first declaration; the later one is
+ * still read and checked). An occurrence of a reserved word gets its diagnostic of reading and no
+ * other; as a declaration it still counts.
  *
  * <p>Every item is checked before it goes to the builder. At the first fault of a dtg, whether it
  * has a diagnostic of its own or uses a reserved word that is not declared, the builder is closed
@@ -164,7 +165,7 @@ final class CtmParser extends Parser {
             if (atWord("dtg")) {
                 dtg();
             } else if (atWord("network")) {
-                unavailable(ModelDeclaration.Kind.NETWORK);
+                network();
             } else if (atWord("rdtg")) {
                 unavailable(ModelDeclaration.Kind.RDTG);
             } else {
@@ -244,6 +245,21 @@ final class CtmParser extends Parser {
             if (!kept) {
                 declaration.close();
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ network
+
+    private void network() throws SyntaxError, IOException, EncodingError {
+        next();
+        Name name = name();
+        boolean repeated = declare(name);
+        expect(TokenKind.LEFT_BRACE);
+        try (NetworkReader reader = new NetworkReader(this, name)) {
+            if (repeated) {
+                reader.invalidate();
+            }
+            keep(reader.read());
         }
     }
 
@@ -341,7 +357,7 @@ final class CtmParser extends Parser {
         expect(TokenKind.ARROW);
         Name to = name();
         Position bracket = expect(TokenKind.LEFT_BRACKET);
-        Ext lower = natural();
+        Ext lower = naturalValue();
         expect(TokenKind.COMMA);
         Ext upper;
         if (atWord("inf")) {
@@ -357,16 +373,6 @@ final class CtmParser extends Parser {
         }
         expect(TokenKind.SEMICOLON);
         graph.edge(from, to, bracket, lower, upper);
-    }
-
-    /** Takes a natural number. */
-    private Ext natural() throws SyntaxError, IOException, EncodingError {
-        if (kind() != TokenKind.NUMBER) {
-            throw unexpected(TokenKind.NUMBER.description());
-        }
-        Ext value = numberValue();
-        next();
-        return value;
     }
 
     /** Takes the name of an event; {@code alternatives} are the other tokens the grammar admits here. */

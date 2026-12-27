@@ -27,8 +27,9 @@ import java.util.List;
  * <p>If the file has a syntax error, a number with more than 1000 digits or an encoding error, it
  * was not parsed and has no declaration.
  * Otherwise it has one declaration per declaration of the file: a {@code DtgDeclaration} for a
- * dtg without a fault of its own, an {@code InvalidDeclaration} for a dtg with one, and an
- * {@code UnavailableDeclaration} for a kind this build does not read.
+ * dtg and a {@code NetworkDeclaration} for a network without a fault of its own, an {@code
+ * InvalidDeclaration} for a dtg or network with one, and an {@code UnavailableDeclaration} for a
+ * kind this build does not read. The {@code InvalidDeclaration} of a network has no vocabulary.
  *
  * <p>The result holds the accounted memory of its declarations and of their list; its holder
  * closes it, which closes the declarations.

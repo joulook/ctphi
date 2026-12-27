@@ -33,10 +33,10 @@ FIXTURES = [
               b"  init q0;\n}\ndtg N {\n  events a;\n  state r;\n  init r;\n}\n"),
     ("M.ctm", b"dtg M { events ; state q; edge q -> q [3,2]; init q; }"),
     ("M.ctm", b"dtg M { events a; state q; edge q -> q [2,2]; edge q -> q [0007, inf); init q; }"),
-    ("M.ctm", b"network N { events a; clocks ; automaton A { location l; init l; } }\n"
+    ("M.ctm", b"rdtg N { events a; clocks ; automaton A { location l; init l; } }\n"
               b"dtg D { events a; state q; init q; }\n"),
     ("M.ctm", b"rdtg R { events s; colored s; registers y; mode global; state q; init q; }"),
-    ("M.ctm", b"network N { events a; { }"),
+    ("M.ctm", b"rdtg N { events a; { }"),
     ("M.ctm", b""),
     ("M.ctm", b"\xef\xbb\xbf"),
     ("M.ctm", b"\xef\xbb\xbf// only a comment"),
@@ -105,18 +105,23 @@ NOTE_FILES = [
     # A name repeated inside one label set is accepted.
     ("M.ctm", b"dtg M { events a; state q1 {a, a}; init q1; }",
      ["file parsed", "dtg M", "events a", "props", "state q1 {a}", "init q1"]),
-    # Unavailable declarations: reported at their keyword, their names still count.
+    # A network is read, and its name counts; an rdtg is reported at its keyword, and its name counts.
     ("M.ctm", b"network N { events a; clocks ; automaton A { location l; init l; } }\n"
               b"dtg N { events a; state q; init q; }",
-     ["file parsed", "diag 1:1 E-FEATURE-UNAVAILABLE", "diag 2:5 E-CTM-NAME-DUP", "unavailable network N",
+     ["file parsed", "diag 2:5 E-CTM-NAME-DUP", "network N", "locations named", "component A", "clocks", "channels",
+      "events", "props", "location l {} []", "initial l", "clocks", "channels", "events a", "props",
+      "map 0 clocks", "map 0 channels", "map 0 events", "map 0 props", "invalid N"]),
+    ("M.ctm", b"rdtg N { events a; clocks ; automaton A { location l; init l; } }\n"
+              b"dtg N { events a; state q; init q; }",
+     ["file parsed", "diag 1:1 E-FEATURE-UNAVAILABLE", "diag 2:5 E-CTM-NAME-DUP", "unavailable rdtg N",
       "invalid N"]),
-    ("M.ctm", b"network N { events a;",
-     ["file failed", "diag 1:1 E-FEATURE-UNAVAILABLE", "diag 1:22 E-CTM-SYNTAX"]),
-    ("M.ctm", b"network N { events a;\n",
+    ("M.ctm", b"network N { events a;", ["file failed", "diag 1:22 E-CTM-SYNTAX"]),
+    ("M.ctm", b"network N { events a;\n", ["file failed", "diag 2:1 E-CTM-SYNTAX"]),
+    ("M.ctm", b"rdtg N { events a;\n",
      ["file failed", "diag 1:1 E-FEATURE-UNAVAILABLE", "diag 2:1 E-CTM-SYNTAX"]),
-    ("M.ctm", b"network N { events a; clocks ; channels c; automaton A { location l; init l; edge l -> l sync c ?; } "
+    ("M.ctm", b"rdtg N { events a; clocks ; channels c; automaton A { location l; init l; edge l -> l sync c ?; } "
               b"automaton B { location m; init m; edge m -> m sync c !; } }",
-     ["file parsed", "diag 1:1 E-FEATURE-UNAVAILABLE", "unavailable network N"]),
+     ["file parsed", "diag 1:1 E-FEATURE-UNAVAILABLE", "unavailable rdtg N"]),
     # Events and propositions.
     ("M.ctm", b"dtg M { events a; props a; state q; init q; }",
      ["file parsed", "diag 1:25 E-CTM-EVENT-PROP", "invalid M"]),
@@ -265,8 +270,10 @@ NOTE_FILES = [
      ["file failed", "diag 1:28 E-CTM-NUMBER"]),
     ("M.ctm", b"dtg M { events a; state q; edge q -> q [3,2]; edge q -> q [1, " + b"9" * 1001 + b"]; init q; }",
      ["file failed", "diag 1:63 E-CTM-NUMBER"]),
+    ("M.ctm", b"rdtg N { events a; clocks x; automaton A { location l inv x <= " + b"9" * 1001
+     + b"; init l; } }", ["file parsed", "diag 1:1 E-FEATURE-UNAVAILABLE", "unavailable rdtg N"]),
     ("M.ctm", b"network N { events a; clocks x; automaton A { location l inv x <= " + b"9" * 1001
-     + b"; init l; } }", ["file parsed", "diag 1:1 E-FEATURE-UNAVAILABLE", "unavailable network N"]),
+     + b"; init l; } }", ["file failed", "diag 1:67 E-CTM-NUMBER"]),
     ("P.ctp", b"check C { sd(a,b,0," + b"9" * 1001 + b"); }", ["file failed", "diag 1:20 E-CTP-NUMBER"]),
     ("P.ctp", b"check C { sd(a,b,0,0" + b"0" * 1000 + b"); }", ["file failed", "diag 1:20 E-CTP-NUMBER"]),
     ("P.ctp", b"check C { sd(a,b,-" + b"9" * 1001 + b",1); }", ["file failed", "diag 1:18 E-CTP-NUMBER"]),
@@ -349,10 +356,14 @@ GROUPS = [
     # An unused declaration.
     ([("M.ctm", b"dtg M1 { events a; state q; init q; }\ndtg M2 { events b; state q; init q; }"),
       ("P.ctp", b"check C on M1 { se(a); }")], []),
-    # Unavailable declarations: their names count, and a check on one gets nothing more.
+    # The names of networks and of unavailable declarations count. A check on an unavailable
+    # declaration gets nothing more; on a network its names are not looked up.
     ([("M.ctm", b"network N { events a; clocks ; automaton A { location l; init l; } }\n"
                 b"dtg N { events a; state q; init q; }"), ("P.ctp", b"")], []),
     ([("M.ctm", b"network N { events a; clocks ; automaton A { location l; init l; } }"),
+      ("P.ctp", b"check C on N { sd(z,z,0,1); }\ncheck D { reaction(z,y,0,1); }")],
+     ["diag 1 2:11 E-CTP-CAUSAL"]),
+    ([("M.ctm", b"rdtg N { events a; }"),
       ("P.ctp", b"check C on N { sd(z,z,0,1); }\ncheck D { reaction(z,y,0,1); }")], []),
     # A repeated declaration name when `on` is omitted resolves to the earliest declaration.
     ([("f.ctm", b"dtg M { events a; state q; init q; }\ndtg M { events b; state p; init p; }"),
@@ -442,10 +453,10 @@ class ReferenceTest(unittest.TestCase):
 
     def test_unavailable_declarations_are_listed_at_their_keyword(self):
         self.assertEqual(input_reader.dump(FIXTURES[6][1], "CTM"), [
-            "file parsed", "diag 1:1 E-FEATURE-UNAVAILABLE", "unavailable network N", "dtg D", "events a", "props",
+            "file parsed", "diag 1:1 E-FEATURE-UNAVAILABLE", "unavailable rdtg N", "dtg D", "events a", "props",
             "state q {}", "init q"])
         self.assertEqual(input_reader.dump(FIXTURES[8][1], "CTM"), [
-            "file failed", "diag 1:1 E-FEATURE-UNAVAILABLE", "diag 1:26 E-CTM-SYNTAX"])
+            "file failed", "diag 1:1 E-FEATURE-UNAVAILABLE", "diag 1:23 E-CTM-SYNTAX"])
 
     def test_numbers_up_to_the_limit_are_compared(self):
         self.assertEqual(input_reader.dump(FIXTURES[47][1], "CTP")[:2], ["file parsed", "check C"])

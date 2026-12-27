@@ -39,7 +39,9 @@ class ReaderHandOverTest {
 
     private static final byte[] MODEL = ("dtg M { events a, b; props p; state q {a, p}; state r;\n"
             + "  edge q -> r [0,1]; init q; }\ndtg N { events a; state s; init z; }\n"
-            + "network K { events a; }\n").getBytes(StandardCharsets.UTF_8);
+            + "network K { events a; clocks x; automaton A { location l; init l;\n"
+            + "  edge l -> l guard x > 1 reset x emit {a}; } }\nrdtg R { events a; }\n")
+            .getBytes(StandardCharsets.UTF_8);
     private static final byte[] PROPERTIES = ("check C on M backend lbl budget (a,b) 1 { sd(a,b,0,1) && "
             + "!(clauseI(a,b; p || q)); }\ncheck D { order(a,b); }\n").getBytes(StandardCharsets.UTF_8);
 

@@ -30,6 +30,7 @@ import io.github.joulook.ctphi.core.api.InvalidDeclaration;
 import io.github.joulook.ctphi.core.api.Literal;
 import io.github.joulook.ctphi.core.api.ModelDeclaration;
 import io.github.joulook.ctphi.core.api.Name;
+import io.github.joulook.ctphi.core.api.NetworkDeclaration;
 import io.github.joulook.ctphi.core.api.StateAtom;
 import io.github.joulook.ctphi.core.api.UnavailableDeclaration;
 import io.github.joulook.ctphi.syntax.api.CrossFileStep;
@@ -57,12 +58,12 @@ import java.util.TreeSet;
  *
  * <p>The dump has no positions apart from those of the diagnostics of the file, every one of
  * them, which are listed as {@code diag LINE:COLUMN CODE} in the order of line, column and code,
- * before the declarations or checks. A model file then lists each declaration: a valid dtg with its events, propositions,
- * states with their sorted labels, edges grouped by source in the order written, and initial
- * state; an invalid one as {@code invalid NAME}; a network or rdtg as {@code unavailable KIND
- * NAME}. A property file lists each check with its model, its options in the order written, and
- * its formula in prefix form, each member or clause as its keyword followed by its parts in the
- * order of the grammar.
+ * before the declarations or checks. A model file then lists each declaration: a valid dtg with its
+ * events, propositions, states with their sorted labels, edges grouped by source in the order
+ * written, and initial state; a valid network as {@link ComponentDump#declared} says; an invalid
+ * declaration as {@code invalid NAME}; an rdtg as {@code unavailable rdtg NAME}. A property file
+ * lists each check with its model, its options in the order written, and its formula in prefix form,
+ * each member or clause as its keyword followed by its parts in the order of the grammar.
  */
 final class ReaderDump {
 
@@ -190,6 +191,10 @@ final class ReaderDump {
         }
         if (declaration instanceof InvalidDeclaration invalid) {
             out.add("invalid " + invalid.name().text());
+            return;
+        }
+        if (declaration instanceof NetworkDeclaration network) {
+            ComponentDump.declared(network, out);
             return;
         }
         DtgDeclaration dtg = (DtgDeclaration) declaration;

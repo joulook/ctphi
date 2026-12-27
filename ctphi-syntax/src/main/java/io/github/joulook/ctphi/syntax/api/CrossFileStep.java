@@ -35,6 +35,8 @@ import java.util.List;
  * model resolves to a dtg, the names it uses ({@code E-CTP-UNKNOWN-NAME},
  * {@code E-CTP-NOT-EVENT}), {@code time dense} ({@code E-CTP-DENSE}), causal members
  * ({@code E-CTP-CAUSAL}) and the option {@code names} ({@code E-CTP-OPTION}).
+ * For a check whose model resolves to a network, only the last two hold: {@code time dense} is
+ * allowed there, and the names that the check uses are not looked up yet.
  *
  * <p>A check resolves to the earliest declaration of the name after its {@code on}, in
  * command-line order and then file order; without {@code on}, to the only model given, where the

@@ -45,6 +45,17 @@ class MessageLengthTest {
     }
 
     @Test
+    void theLongestMessageOfANetworkHas292Characters() {
+        String message = Messages.locationInTwoAutomata("l".repeat(40), "a".repeat(40), Long.MAX_VALUE,
+                "b".repeat(40), "n".repeat(40));
+        assertEquals("location '" + "l".repeat(32) + "...' is declared in automaton " + "a".repeat(32)
+                + "... (line 9223372036854775807) and in automaton " + "b".repeat(32) + "... of network "
+                + "n".repeat(32) + "...", message);
+        assertEquals(234, message.length());
+        assertEquals(292, message.length() + new Position(Long.MAX_VALUE, Long.MAX_VALUE).messageSuffix().length());
+    }
+
+    @Test
     void namesAreCutBeforeTheyAreJoinedSoEveryPartOfARuleStays() {
         String e = "e".repeat(1000);
         String f = "f".repeat(1000);
