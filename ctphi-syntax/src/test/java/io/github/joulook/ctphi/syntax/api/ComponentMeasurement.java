@@ -292,7 +292,8 @@ public final class ComponentMeasurement {
         return bytes;
     }
 
-    private static void automaton(Automaton automaton, Map<String, Long> bytes) {
+    /** Adds what an automaton accounts, by category, to {@code bytes}. */
+    static void automaton(Automaton automaton, Map<String, Long> bytes) {
         bytes.merge("automata", 112 + 20 * Estimates.ARRAY_HEADER + Estimates.RESERVATION
                 + Estimates.string(automaton.name().length()), Long::sum);
         long tables = 0;
@@ -347,7 +348,9 @@ public final class ComponentMeasurement {
                 + Estimates.ARRAY_HEADER + Estimates.SLOT * guard.atomCount() + Estimates.ARRAY_HEADER
                 + Estimates.SLOT * size;
         for (int node = 0; node < size; node++) {
-            if (guard.operator(node) == BooleanFormula.Operator.ATOM) {
+            if (guard.operator(node) == BooleanFormula.Operator.NOT) {
+                bytes += Estimates.POSITION;
+            } else if (guard.operator(node) == BooleanFormula.Operator.ATOM) {
                 bytes += Estimates.OBJECT + Estimates.POSITION;
                 if (guard.atom(node) instanceof GuardAtom.ClockComparison comparison) {
                     bytes += Estimates.EXT + beyondLong(comparison.constant());

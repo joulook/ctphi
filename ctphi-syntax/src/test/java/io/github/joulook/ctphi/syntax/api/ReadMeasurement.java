@@ -18,6 +18,7 @@ package io.github.joulook.ctphi.syntax.api;
 
 import com.sun.management.HotSpotDiagnosticMXBean;
 import io.github.joulook.ctphi.core.api.Accounted;
+import io.github.joulook.ctphi.core.api.Automaton;
 import io.github.joulook.ctphi.core.api.BooleanFormula;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.Check;
@@ -34,6 +35,8 @@ import io.github.joulook.ctphi.core.api.Member;
 import io.github.joulook.ctphi.core.api.MemoryFaults;
 import io.github.joulook.ctphi.core.api.ModelDeclaration;
 import io.github.joulook.ctphi.core.api.Name;
+import io.github.joulook.ctphi.core.api.Network;
+import io.github.joulook.ctphi.core.api.NetworkDeclaration;
 import io.github.joulook.ctphi.core.api.Positioned;
 import io.github.joulook.ctphi.core.api.PropertyTerm;
 import io.github.joulook.ctphi.core.api.StateAtom;
@@ -47,12 +50,15 @@ import java.lang.management.MemoryType;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 
 /**
  * Measures the reading of large inputs. It prints the compressed-reference setting as the running
@@ -249,7 +255,65 @@ public final class ReadMeasurement {
             }
             out.write("}; init q; }\n");
         }, ReadMeasurement::model));
+        networks(inputs);
         return inputs;
+    }
+
+    /** Adds the inputs with networks. */
+    private static void networks(Map<String, Input> inputs) {
+        int million = 1_000_000;
+        int many = 100_000;
+        inputs.put("network-chain.ctm", new Input(out -> {
+            out.write("network N {\n  events a;\n  clocks x;\n  automaton A {\n");
+            for (int i = 0; i < million; i++) {
+                out.write("    location l" + i + " inv x <= 5;\n");
+            }
+            out.write("    init l0;\n");
+            for (int i = 0; i < million; i++) {
+                out.write("    edge l" + i + " -> l" + (i + 1) % million + " guard x > 1 reset x emit {a};\n");
+            }
+            out.write("  }\n}\n");
+        }, ReadMeasurement::model));
+        inputs.put("network-automata.ctm", new Input(out -> {
+            out.write("network N {\n  events a;\n  clocks x;\n  channels c;\n");
+            for (int i = 0; i < many; i++) {
+                out.write("  automaton A" + i + " { location l" + i + "; location m" + i + "; init l" + i + "; edge l"
+                        + i + " -> m" + i + " guard x > 1 sync c" + (i % 2 == 0 ? "!" : "?") + "; }\n");
+            }
+            out.write("}\n");
+        }, ReadMeasurement::model));
+        inputs.put("network-events.ctm", new Input(out -> {
+            out.write("network N {\n  events e0");
+            for (int i = 1; i < million; i++) {
+                out.write(", e" + i);
+            }
+            out.write(";\n  clocks ;\n  automaton A { location l; init l; }\n}\n");
+        }, ReadMeasurement::model));
+        inputs.put("network-guard.ctm", new Input(out -> {
+            out.write("network N {\n  events ;\n  clocks x;\n  automaton A { location l; init l;\n  edge l -> l guard");
+            for (int i = 0; i < million; i++) {
+                out.write((i == 0 ? "" : " &&") + (i % 2 == 0 ? " x < 1" : " !x < 1"));
+            }
+            out.write("; }\n}\n");
+        }, ReadMeasurement::model));
+        inputs.put("network-clocks.ctm", new Input(out -> {
+            out.write("network N {\n  events ;\n  clocks x0");
+            for (int i = 1; i < many; i++) {
+                out.write(", x" + i);
+            }
+            out.write(";\n");
+            for (int i = 0; i < many; i++) {
+                out.write("  automaton A" + i + " { location l" + i + "; init l" + i + "; edge l" + i + " -> l" + i
+                        + " reset x" + i + "; }\n");
+            }
+            out.write("}\n");
+        }, ReadMeasurement::model));
+        inputs.put("network-long-names.ctm", new Input(out -> {
+            String name = "n".repeat(million);
+            out.write("network N" + name + " { events e" + name + "; clocks x" + name + "; channels c" + name
+                    + "; automaton A" + name + " { location l" + name + "; init l" + name + "; edge l" + name
+                    + " -> l" + name + " sync c" + name + "! reset x" + name + " emit {e" + name + "}; } }\n");
+        }, ReadMeasurement::model));
     }
 
     /** Writes 2,500,000 small dtg declarations. */
@@ -308,6 +372,10 @@ public final class ReadMeasurement {
      *       one the array of its vocabulary and each word ({@link InvalidDeclaration#vocabularyBytes(int)});</li>
      *   <li>{@code graphs}: per dtg the bytes the graph accounts itself, plus its fixed part
      *       ({@link Estimates#DTG_FIXED}), which the declaration's reservation holds;</li>
+     *   <li>{@code automata}, {@code tables}, {@code locations}, {@code edges} and {@code guards}: the
+     *       parts of the automata of the networks, as {@link ComponentMeasurement} computes them;</li>
+     *   <li>{@code networks}: per network its object, its tables and the numbers of its automata's names;
+     *       {@code extra_names}: the texts of the names that no automaton uses;</li>
      *   <li>{@code check_fixed}: per check {@link Estimates#CHECK_FIXED};</li>
      *   <li>{@code nodes}: {@link Estimates#NODE} per node of a check's tree (the check, each option,
      *       term, rank item, span, interval and state atom other than a proposition), with the
@@ -329,7 +397,8 @@ public final class ReadMeasurement {
         /** Walks a held result. */
         Categories(Accounted result) {
             if (result instanceof ModelFile model) {
-                for (String category : List.of("result_objects", "lists", "declarations", "graphs")) {
+                for (String category : List.of("result_objects", "lists", "declarations", "graphs", "automata",
+                        "tables", "locations", "edges", "guards", "networks", "extra_names")) {
                     bytes.put(category, 0L);
                 }
                 add("result_objects", Estimates.RESULT);
@@ -374,6 +443,8 @@ public final class ReadMeasurement {
                     add("declarations", DtgDeclaration.stateNameBytes(dtg.stateName(state).length()));
                 }
                 add("graphs", dtg.dtg().accountedBytes() + Estimates.DTG_FIXED);
+            } else if (declaration instanceof NetworkDeclaration network) {
+                network(network.network());
             } else if (declaration instanceof InvalidDeclaration invalid) {
                 add("declarations", Estimates.ARRAY_HEADER);
                 for (int word = 0; word < invalid.vocabularySize(); word++) {
@@ -381,6 +452,42 @@ public final class ReadMeasurement {
                 }
             } else if (!(declaration instanceof UnavailableDeclaration)) {
                 throw new IllegalArgumentException("unknown declaration: " + declaration.getClass().getName());
+            }
+        }
+
+        private void network(Network network) {
+            add("networks", 280 + Estimates.SLOT * ((long) network.clockCount() + network.channelCount()
+                    + network.eventCount() + network.propositionCount())
+                    + Estimates.roundUp8(4L * network.channelCount()));
+            Set<String> clocks = new HashSet<>();
+            Set<String> channels = new HashSet<>();
+            Set<String> events = new HashSet<>();
+            for (int a = 0; a < network.automatonCount(); a++) {
+                Automaton automaton = network.automaton(a);
+                add("networks", 104 + Estimates.roundUp8(4L * automaton.clockCount())
+                        + Estimates.roundUp8(4L * automaton.channelCount())
+                        + Estimates.roundUp8(4L * automaton.eventCount()));
+                ComponentMeasurement.automaton(automaton, bytes);
+                collect(clocks, automaton.clockCount(), automaton::clock);
+                collect(channels, automaton.channelCount(), automaton::channel);
+                collect(events, automaton.eventCount(), automaton::event);
+            }
+            extra(clocks, network.clockCount(), network::clock);
+            extra(channels, network.channelCount(), network::channel);
+            extra(events, network.eventCount(), network::event);
+        }
+
+        private static void collect(Set<String> names, int count, IntFunction<String> name) {
+            for (int i = 0; i < count; i++) {
+                names.add(name.apply(i));
+            }
+        }
+
+        private void extra(Set<String> used, int count, IntFunction<String> name) {
+            for (int i = 0; i < count; i++) {
+                if (!used.contains(name.apply(i))) {
+                    add("extra_names", Estimates.string(name.apply(i).length()));
+                }
             }
         }
 
