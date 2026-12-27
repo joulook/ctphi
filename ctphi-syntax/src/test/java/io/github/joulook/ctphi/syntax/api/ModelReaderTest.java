@@ -332,6 +332,16 @@ class ModelReaderTest {
     }
 
     @Test
+    void afterACommaOfAListOnlyANameIsExpected() throws IOException {
+        assertEquals(List.of("1:19 E-CTM-SYNTAX expected a name, found ';'"),
+                diagnostics("dtg M { events a, ; state q; init q; }"));
+        assertEquals(List.of("1:28 E-CTM-SYNTAX expected a location or a name, found ';'"),
+                diagnostics("dtg M { events a; props p, ; state q; init q; }"));
+        assertEquals(List.of("1:30 E-CTM-SYNTAX expected a location or a name, found '}'"),
+                diagnostics("dtg M { events a; state q {a,}; init q; }"));
+    }
+
+    @Test
     void encodingAndLexicalErrorsHaveTheirOwnCodesAndPositions() throws IOException {
         assertEquals(List.of("1:41 E-CTM-SYNTAX expected ',' or '}', found '@'"),
                 diagnostics("dtg M { events ; props p; state q {Left @ 0}; init q; }"));

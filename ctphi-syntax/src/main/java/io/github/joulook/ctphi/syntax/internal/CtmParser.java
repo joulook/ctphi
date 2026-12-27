@@ -259,14 +259,13 @@ final class CtmParser extends Parser {
                 graph.invalidate();
             }
             expectWord("events");
-            if (kind() != TokenKind.SEMICOLON) {
-                do {
-                    Name event = name(TokenKind.SEMICOLON.description());
-                    graph.event(new Spelled(event.text(), event.position(), isReserved(event)));
-                } while (accept(TokenKind.COMMA));
+            if (!accept(TokenKind.SEMICOLON)) {
+                graph.event(event(TokenKind.SEMICOLON.description()));
+                // After a comma the list cannot end: only a name may follow.
+                while (accept(TokenKind.COMMA)) {
+                    graph.event(event());
+                }
                 endOfList(TokenKind.SEMICOLON);
-            } else {
-                next();
             }
             if (atWord("props")) {
                 next();
@@ -365,6 +364,12 @@ final class CtmParser extends Parser {
         Ext value = numberValue();
         next();
         return value;
+    }
+
+    /** Takes the name of an event; {@code alternatives} are the other tokens the grammar admits here. */
+    private Spelled event(String... alternatives) throws SyntaxError, IOException, EncodingError {
+        Name event = name(alternatives);
+        return new Spelled(event.text(), event.position(), isReserved(event));
     }
 
     /**
