@@ -76,8 +76,14 @@ class ReadStepAccountingTest {
         private static final long serialVersionUID = 1L;
     }
 
+    /** The error a closing hook throws. */
+    private static final class ClosingFailure extends Error {
+        private static final long serialVersionUID = 1L;
+    }
+
     @AfterEach
     void removeHooks() {
+        HeldResults.closingHook = null;
         ReadStep.readingHook = null;
         ReadStep.handOverHook = null;
     }
@@ -289,6 +295,45 @@ class ReadStepAccountingTest {
             assertThrows(HandOverFailure.class, () -> ReadStepRoutes.routeA(Budget.unlimited(), LEVEL_READER,
                     models, property, null, false), "hand-over " + n);
         }
+
+        // The first closing fails while 1000 results are held behind it, in a read that ends normally,
+        // by a limit, and by an error. The route asserts each time that nothing stays accounted.
+        ReadStep.handOverHook = null;
+        AtomicInteger closings = failTheFirstClosing();
+        assertThrows(ClosingFailure.class, () -> ReadStepRoutes.routeA(Budget.unlimited(), LEVEL_READER, models,
+                property, null, false), "in place of the outcome");
+        assertEquals(1003 + 1, closings.get(), "every result held, and the outcome that nobody else can close");
+
+        closings = failTheFirstClosing();
+        // The sets of the selection are made after all files are read.
+        MemoryFaults refusing = MemoryFaults.failingAt(recording.requests().stream()
+                .filter(request -> request.site().equals("ReadStep.chargeSelectionSets")).findFirst().orElseThrow()
+                .number());
+        assertThrows(ClosingFailure.class, () -> ReadStepRoutes.routeA(refusing.budget(), LEVEL_READER, models,
+                property, null, false), "in place of the limit");
+        assertTrue(refusing.failed().isPresent(), "the read ended by the limit");
+        assertTrue(closings.get() > 1000, "every result held: " + closings);
+
+        closings = failTheFirstClosing();
+        ReadStep.handOverHook = what -> {
+            if (what.equals("outcome")) {
+                throw new HandOverFailure();
+            }
+        };
+        assertThrows(HandOverFailure.class, () -> ReadStepRoutes.routeA(Budget.unlimited(), LEVEL_READER, models,
+                property, null, false), "the earlier error stays");
+        assertEquals(1003, closings.get(), "every result held");
+    }
+
+    /** Lets the first closing of a held result fail, after its bytes were given back; returns the count of closings. */
+    private static AtomicInteger failTheFirstClosing() {
+        AtomicInteger closings = new AtomicInteger();
+        HeldResults.closingHook = closed -> {
+            if (closings.incrementAndGet() == 1) {
+                throw new ClosingFailure();
+            }
+        };
+        return closings;
     }
 
     /** The totals of a direct run of the read step. */

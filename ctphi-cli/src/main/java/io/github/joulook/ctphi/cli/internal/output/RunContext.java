@@ -40,11 +40,9 @@ import io.github.joulook.ctphi.core.api.LimitExceeded;
 import io.github.joulook.ctphi.core.api.Reservation;
 import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -164,11 +162,7 @@ public final class RunContext {
     private final Budget budget;
     private final Reservation reservation;
     private final List<InputFile> inputs;
-    private final List<Diagnostic> diagnostics = new ArrayList<>();
-    /** The position of each input path on the command line, from 0. */
-    private final Map<String, Integer> inputOrder = new HashMap<>();
-    /** Whether the diagnostics recorded so far are in the order of the report. */
-    private boolean sorted = true;
+    private final RunDiagnostics diagnostics;
     private Phase phase = Phase.READING;
     private List<String> selectedChecks = List.of();
     private List<CertificateRef> selectedCertificates = List.of();
@@ -193,9 +187,7 @@ public final class RunContext {
         this.kind = kind;
         this.toolVersion = toolVersion;
         this.inputs = new ArrayList<>(inputs);
-        for (int index = inputs.size() - 1; index >= 0; index--) {
-            inputOrder.put(inputs.get(index).path(), index);
-        }
+        this.diagnostics = new RunDiagnostics(inputs);
         this.budget = budget;
         this.reservation = budget.reserve(0);
     }
@@ -241,7 +233,6 @@ public final class RunContext {
         requirePhase(Phase.READING);
         reservation.add(diagnosticBytes(diagnostic));
         diagnostics.add(diagnostic);
-        sorted = false;
     }
 
     /**
@@ -271,10 +262,10 @@ public final class RunContext {
      */
     public void reject() {
         requirePhase(Phase.READING);
-        if (!hasError()) {
+        if (!diagnostics.hasError()) {
             throw new IllegalStateException("a rejection states its error");
         }
-        chargeAndSort();
+        diagnostics.countAndSort(budget);
         phase = Phase.REJECTED;
     }
 
@@ -294,7 +285,7 @@ public final class RunContext {
         List<String> copy = Args.copy(selected, "selected");
         requireKind(Report.Kind.CHECK);
         requireAcceptable();
-        chargeAndSort();
+        diagnostics.countAndSort(budget);
         Budget.Meter meter = budget.meter();
         Set<String> ids = new HashSet<>();
         long bytes = 0;
@@ -325,7 +316,7 @@ public final class RunContext {
         List<CertificateRef> copy = Args.copy(selected, "selected");
         requireKind(Report.Kind.REPLAY);
         requireAcceptable();
-        chargeAndSort();
+        diagnostics.countAndSort(budget);
         Budget.Meter meter = budget.meter();
         long bytes = 0;
         for (CertificateRef certificate : copy) {
@@ -466,7 +457,7 @@ public final class RunContext {
      *     every selected check or certificate
      */
     Report report(RuntimeException ended) {
-        sortDiagnostics();
+        diagnostics.sort();
         OperationalStatus status = null;
         LimitExceeded.Kind limit = null;
         if (ended instanceof LimitExceeded exceeded) {
@@ -499,7 +490,7 @@ public final class RunContext {
         }
         RunStop stop = status == null || inside ? null : new RunStop(status, limit);
         boolean accepted = phase == Phase.ACCEPTED || phase == Phase.BUILT;
-        return new Report(kind, toolVersion, inputs, diagnostics, accepted, model, checks, certificates, stop);
+        return new Report(kind, toolVersion, inputs, diagnostics.list(), accepted, model, checks, certificates, stop);
     }
 
     /** Gives back everything the context reserved; called once, when the run ends. */
@@ -603,15 +594,6 @@ public final class RunContext {
     }
 
     /**
-     * Counts the work of sorting the diagnostics on a new meter of the budget, in one batch, and
-     * then sorts them. If the count throws, the list is unchanged.
-     */
-    private void chargeAndSort() {
-        budget.meter().add(sortUnits(diagnostics.size()));
-        sortDiagnostics();
-    }
-
-    /**
      * Returns the units counted for sorting {@code count} diagnostics: 0 for at most one, otherwise
      * {@code count * ceil(log2 count) + count}. The count is one poll, not a bound on the time of
      * the sort.
@@ -635,37 +617,7 @@ public final class RunContext {
      * @return the diagnostics
      */
     List<Diagnostic> recordedDiagnostics() {
-        return List.copyOf(diagnostics);
-    }
-
-    /** Sorts the diagnostics into the order of the report: stable, with no poll and no reservation. */
-    private void sortDiagnostics() {
-        if (!sorted) {
-            diagnostics.sort(this::compare);
-            sorted = true;
-        }
-    }
-
-    /** Compares two diagnostics in the order of the report; diagnostics without a file are equal. */
-    private int compare(Diagnostic left, Diagnostic right) {
-        if (left.file() == null || right.file() == null) {
-            return Boolean.compare(left.file() == null, right.file() == null);
-        }
-        int order = Integer.compare(inputOrder.getOrDefault(left.file(), inputs.size()),
-                inputOrder.getOrDefault(right.file(), inputs.size()));
-        if (order == 0) {
-            order = compareCodePoints(left.file(), right.file());
-        }
-        if (order == 0) {
-            order = Integer.compare(left.line(), right.line());
-        }
-        if (order == 0) {
-            order = Integer.compare(left.column(), right.column());
-        }
-        if (order == 0) {
-            order = compareCodePoints(left.code(), right.code());
-        }
-        return order != 0 ? order : compareCodePoints(left.message(), right.message());
+        return List.copyOf(diagnostics.list());
     }
 
     /**
@@ -691,14 +643,10 @@ public final class RunContext {
         return Boolean.compare(i < left.length(), j < right.length());
     }
 
-    private boolean hasError() {
-        return diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR);
-    }
-
     /** Checks that the inputs may be accepted: still being read, without error, each read completely. */
     private void requireAcceptable() {
         requirePhase(Phase.READING);
-        if (hasError()) {
+        if (diagnostics.hasError()) {
             throw new IllegalStateException("inputs with an error diagnostic are not accepted");
         }
         if (inputs.stream().anyMatch(input -> input.sha256() == null)) {
