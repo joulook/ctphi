@@ -45,7 +45,9 @@ Layout:
   other algorithms than ctphi: it searches depth-first over tuples of names, tries every pair of edges
   and numbers the finished graph afterwards. `tick_simulator.py` checks the largest clock values of such
   a graph by a search in which the clocks count without end. `random_networks.py` draws small networks,
-  as model files and as groups of component files, from fixed seeds.
+  as model files and as groups of component files, from fixed seeds. `composed_text.py` writes the model
+  file of a composed graph, as `ctphi compose` does, and compares such a file with its graph through
+  `input_reader.py`; the adapter's `compose` command runs `ctphi compose`.
 - `schema/`: the checker of the report schema, written from
   [docs/schema/ctphi-report-1.md](../docs/schema/ctphi-report-1.md), whose identifier table it
   reads. It checks both forms of a report and that they carry the same content.
@@ -67,3 +69,7 @@ Layout:
   reference, state by state and edge by edge, on the same graphs, the models in `fixtures/kronos`,
   600 random model files and 200 random groups of component files. The reference and ctphi
   follow the same text of the rules, so this does not detect a rule that was misread for both.
+  `test_composed_text.py` checks the writer of the reference on the files in `fixtures/composed`, which
+  are written by hand; then it runs `ctphi compose` on the same networks as above and compares the bytes of
+  the files, the exit codes and the summaries, and what the independent reader reads. Not compared are
+  other messages and the use of memory.

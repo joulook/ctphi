@@ -17,6 +17,7 @@
 
 package io.github.joulook.ctphi.testkit;
 
+import io.github.joulook.ctphi.cli.internal.ComposeRuns;
 import io.github.joulook.ctphi.cli.internal.report.RandomReports;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.Dtg;
@@ -83,6 +84,9 @@ import java.util.List;
  * by tabs: one {@code .ctm} file, or the {@code .tg} files of a group; and writes the dump of the composed graph
  * of each network, as {@link ComposedDump} describes, each line's dumps followed by a line {@code end}.
  *
+ * <p>{@code compose}: reads on each line the arguments of one run of the command {@code compose}, separated by
+ * tabs, runs it, and writes its exit code, the lines it wrote to standard error and a line {@code end}.
+ *
  * <p>A number is written in ASCII decimal digits without a sign or leading zeros. Input that is not
  * of this form, such as a malformed number, a second {@code label} line for one state or a line
  * outside a block, is refused with one line on standard error and exit status 1; a wrong command
@@ -91,7 +95,7 @@ import java.util.List;
 public final class Testkit {
 
     private static final List<String> COMMANDS = List.of("graphs", "reports", "readers", "groups", "components",
-            "networks", "composed");
+            "networks", "composed", "compose");
 
     /** The largest number of states of one graph: the adapter is meant for small graphs. */
     private static final int MAX_STATES = 1_000_000;
@@ -129,6 +133,14 @@ public final class Testkit {
         PrintStream out = new PrintStream(output, false, StandardCharsets.UTF_8);
         if (args[0].equals("reports")) {
             return reports(in, out, errors);
+        }
+        if (args[0].equals("compose")) {
+            in.lines().forEach(line -> {
+                ComposeRuns.run(List.of(line.split("\t"))).forEach(out::println);
+                out.println("end");
+            });
+            out.flush();
+            return 0;
         }
         if (!args[0].equals("graphs")) {
             return readers(in, out, errors, args[0]);
