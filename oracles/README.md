@@ -48,6 +48,11 @@ Layout:
   as model files and as groups of component files, from fixed seeds. `composed_text.py` writes the model
   file of a composed graph, as `ctphi compose` does, and compares such a file with its graph through
   `input_reader.py`; the adapter's `compose` command runs `ctphi compose`.
+- `distance/`: a reference for `sd`, the distance between the i-th occurrences of two events, on a
+  graph (`dtg`), with finite and infinite bounds. `product.py` follows the runs of the graph with a
+  pushdown system whose stack counts how far one event leads; `saturation.py` decides what this system
+  can reach; `bounded.py` holds the plain searches that both are checked with. The reference uses
+  `input_reader.py` and `divergence.py` of `diff/`. `run.py` is its command, see below.
 - `schema/`: the checker of the report schema, written from
   [docs/schema/ctphi-report-1.md](../docs/schema/ctphi-report-1.md), whose identifier table it
   reads. It checks both forms of a report and that they carry the same content.
@@ -73,3 +78,82 @@ Layout:
   are written by hand; then it runs `ctphi compose` on the same networks as above and compares the bytes of
   the files, the exit codes and the summaries, and what the independent reader reads. Not compared are
   other messages and the use of memory.
+  The four modules `test_distance_*.py` check the reference for distances alone; it is not compared
+  with ctphi yet, so they do not need the adapter. `test_distance_solver.py` compares the solver with a
+  search over all configurations up to a sufficient height, on 500 random systems.
+  `test_distance_verdict.py` holds verdicts worked out by hand. `test_distance_search.py` compares the
+  verdicts on 500 random graphs, and the kinds of violation, with a search for runs that violate the
+  definition; a run that is found proves a violation, while finding none proves nothing.
+  `test_distance_command.py` runs the command.
+
+## Deciding distances
+
+From this directory,
+
+```
+python3 -I -B distance/run.py [--check ID]... MODEL.ctm... PROPERTY.ctp
+```
+
+decides the checks of a property file, or those named by `--check`, and writes one line of JSON, for
+example
+
+```
+{"checks":[{"acceptances":["target-too-late"],"id":"c1","register":"9","verdict":"FAILS"}]}
+```
+
+`acceptances` lists every kind of violation that some run shows. If the partner of an event never
+comes, the kind is `target-missing` or `source-missing` only if the bound on its side is infinite (the
+upper bound for a missing target, the lower bound for a missing source); with a finite bound it is
+`target-too-late` or `source-too-late`, or, if the bounds do not allow the event to come first at all,
+`source-before-target` or `target-before-source`. `register` is one more than the longest time that
+a run is compared with, and longer times are not told apart. That time is the size of a finite bound,
+without its sign, or 0: `sd(a, b, -8, -4)` gives 9. A check that is not exactly one `sd` on a `dtg`
+has the verdict `UNSUPPORTED` and no other fields.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | the result was written |
+| 2 | wrong arguments, a file that cannot be read, or a faulty input |
+| 3 | the memory ran out |
+| 4 | the result could not be written |
+
+With 2, 3 and 4 there is one line on standard error, if it can be written, and never a message on
+standard output. After any other end, for example when the system stops the process because memory is
+short, there is no answer either.
+
+The command is for small graphs and small bounds; it has no limit of its own. If the bounds double, the
+memory can grow about fourfold and the time eightfold or a little more; if the number of states doubles
+and each keeps its two edges, the time grows about as much. The times and the peak memory below are for
+`sd(a, b, 0, N)`, measured with
+
+```
+/usr/bin/time -f '%e s, %M KiB' python3 -I -B distance/run.py MODEL.ctm PROPERTY.ctp
+```
+
+with Python 3.13.5 on an AMD EPYC 7702, each run alone on one core.
+
+| Graph | N = 100 | N = 200 | N = 400 | N = 1000 |
+|---|---|---|---|---|
+| 4 states in a ring, `a` in the first and `b` in the third, all edges `[0,inf)` | 0.9 s, 30 MiB | 5.8 s, 83 MiB | 55 s, 308 MiB | |
+| 8 states in a ring, `a` and `b` in turn, all edges `[0,inf)` | 1.3 s, 52 MiB | 8.4 s, 162 MiB | 61 s, 618 MiB | stopped after 600 s, with 3.5 GiB |
+
+Edges without an upper bound cost most. With one such edge among four, `q0 -> q1 [4,4]`,
+`q1 -> q2 [3,3]`, `q2 -> q3 [0,inf)` and `q3 -> q2 [2,2]`, with `a` in `q1` and `q2` and `b` in `q3`,
+N = 1000 took 8.9 s and 577 MiB. On the same graph, N = 10000 reached an address space limit of 8 GiB
+(`ulimit -v 8388608`) after 178 s and ended with exit code 3.
+
+For N = 5 on larger graphs, in which of every four states the first has `a` and the second `b`:
+
+| Graph | | | |
+|---|---|---|---|
+| edges `i -> i+1 [1,1]` and `i -> 7i+3 [0,2]`, modulo the number of states | 100 states: 0.9 s, 30 MiB | 200 states: 5.7 s, 89 MiB | 400 states: 43 s, 429 MiB |
+| an edge `[0,2]` from every state to every state | 20 states: 0.4 s, 20 MiB | 40 states: 5.3 s, 38 MiB | 80 states: 119 s, 125 MiB |
+
+On the same machine,
+
+```
+python3 -I -B -m unittest discover --start-directory tests --top-level-directory . --pattern 'test_distance_*.py'
+```
+
+took 18 s, most of it for the searches, and 240 MiB; the most memory is used by the test that
+lets the memory run out at a limit of 256 MiB.
