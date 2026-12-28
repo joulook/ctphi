@@ -27,6 +27,8 @@ import io.github.joulook.ctphi.core.api.Accounted;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.Diagnostic;
 import io.github.joulook.ctphi.core.api.DtgDeclaration;
+import io.github.joulook.ctphi.core.api.LimitExceeded;
+import io.github.joulook.ctphi.core.api.MemoryFaults;
 import io.github.joulook.ctphi.core.api.ModelDeclaration;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -314,6 +316,85 @@ class CrossFileStepTest {
         assertEquals(List.of("P.ctp 1:7 E-CTP-ON check C: name the model with 'on'"),
                 run("M.ctm", NETWORK, "D.ctm", "dtg M { events a; state q; init q; }",
                         "P.ctp", "check C { sd(a,b,0,1); }"));
+    }
+
+    /** Reads model files and runs the check of their names alone; returns the diagnostics of that check. */
+    private List<String> declarations(Budget budget, String... texts) throws IOException {
+        List<ModelFile> models = new ArrayList<>();
+        try {
+            Budget reading = Budget.unlimited();
+            for (int i = 0; i < texts.length; i++) {
+                Path path = directory.resolve("f" + (i + 1) + ".ctm");
+                Files.writeString(path, texts[i]);
+                models.add(ModelReader.readCtm(path, "f" + (i + 1) + ".ctm", reading, diagnostic -> { }));
+            }
+            found.clear();
+            CrossFileStep.declarations(models, budget, found::add);
+        } finally {
+            models.forEach(ModelFile::close);
+            assertEquals(0, budget.accountedMemory(), "the check gives back what it reserved");
+        }
+        return found.stream().map(d -> d.file() + " " + d.line() + ":" + d.column() + " " + d.code() + " "
+                + d.message()).toList();
+    }
+
+    @Test
+    void theNamesOfDeclarationsAreCheckedWithoutAPropertyFile() throws IOException {
+        String m = "dtg M { events a; state q; init q; }";
+        String reserved = "\ndtg true { events a; state q; init q; }";
+        assertEquals(List.of(
+                "f2.ctm 1:9 E-CTM-NAME-DUP declaration 'N' is declared in f1.ctm and in f2.ctm",
+                "f3.ctm 2:5 E-CTM-NAME-DUP declaration 'M' is declared in f1.ctm and in f3.ctm",
+                "f3.ctm 3:9 E-CTM-NAME-DUP declaration 'N' is declared in f1.ctm and in f3.ctm"),
+                declarations(Budget.unlimited(), NETWORK + "\n" + m + reserved, NETWORK + reserved,
+                        "\n" + m + "\n" + NETWORK));
+        assertEquals(List.of(), declarations(Budget.unlimited(), NETWORK, m));
+        assertEquals(List.of(), declarations(Budget.unlimited(), m + "\n" + m), "one file is the reader's matter");
+        assertEquals(List.of(), declarations(Budget.unlimited()));
+
+        MemoryFaults recording = MemoryFaults.recording();
+        declarations(recording.budget(), NETWORK, m);
+        // The list of two files; the allowance for the map; per name a map entry with a slot.
+        assertEquals(List.of(32L, 416L, 104L, 104L), recording.requests().stream()
+                .filter(request -> request.bytes() > 0 && !request.site().startsWith("GrowingList."))
+                .map(MemoryFaults.Request::bytes).toList());
+        for (int k = 1; k <= recording.requests().size(); k++) {
+            MemoryFaults faults = MemoryFaults.failingAt(k);
+            assertThrows(LimitExceeded.class, () -> declarations(faults.budget(), NETWORK, m));
+        }
+    }
+
+    @Test
+    void theCheckOfDeclarationNamesCountsEveryDeclaration() throws IOException {
+        long[] polls = {0};
+        Budget budget = new Budget(Budget.NO_LIMIT, Budget.NO_LIMIT, Budget.NO_LIMIT - 1, () -> {
+            polls[0]++;
+            return 0;
+        });
+        assertEquals(List.of(), declarations(budget, "dtg M { events a; state q; init q; }\n".repeat(5 * 1024)));
+        assertTrue(polls[0] >= 5, "polls: " + polls[0]);
+    }
+
+    @Test
+    void theCheckOfDeclarationNamesNeedsFilesReadToTheirEnd() throws IOException {
+        Budget budget = Budget.unlimited();
+        assertEquals("models", assertThrows(NullPointerException.class,
+                () -> CrossFileStep.declarations(null, null, null)).getMessage());
+        assertEquals("budget", assertThrows(NullPointerException.class,
+                () -> CrossFileStep.declarations(List.of(), null, null)).getMessage());
+        assertEquals("sink", assertThrows(NullPointerException.class,
+                () -> CrossFileStep.declarations(List.of(), budget, null)).getMessage());
+        List<ModelFile> withNull = new ArrayList<>();
+        withNull.add(null);
+        assertEquals("models[0]", assertThrows(NullPointerException.class,
+                () -> CrossFileStep.declarations(withNull, budget, found::add)).getMessage());
+        assertThrows(IllegalArgumentException.class, () -> declarations(budget, "dtg M {"));
+        Path path = directory.resolve("closed.ctm");
+        Files.writeString(path, NETWORK);
+        ModelFile closed = ModelReader.readCtm(path, budget, found::add);
+        closed.close();
+        assertThrows(IllegalStateException.class,
+                () -> CrossFileStep.declarations(List.of(closed), budget, found::add));
     }
 
     @Test

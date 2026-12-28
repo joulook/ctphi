@@ -136,31 +136,29 @@ public final class CrossFileRules {
         }
     }
 
+    /**
+     * Reports each declaration whose name an earlier model file declares too, and nothing else: the
+     * part of {@link #run} that needs no checks.
+     *
+     * @param modelFiles the declarations of each model file, in command-line order
+     * @param budget the budget, polled and charged; all is given back on return
+     * @param sink the sink
+     * @throws io.github.joulook.ctphi.core.api.LimitExceeded if a limit is reached
+     * @throws io.github.joulook.ctphi.core.api.Interrupted if the budget is interrupted
+     */
+    public static void declarations(List<List<ModelDeclaration>> modelFiles, Budget budget, DiagnosticSink sink) {
+        CrossFileRules rules = new CrossFileRules(budget, sink);
+        try {
+            rules.declare(modelFiles, new HashMap<>());
+        } finally {
+            rules.scratch.close();
+        }
+    }
+
     private Outcome apply(List<List<ModelDeclaration>> modelFiles, List<CheckDeclaration> checks) {
         chargeIndexMap(Estimates.TABLE_ALLOWANCE);
         Map<String, Entry> declared = new HashMap<>();
-        chargeNameMap(Estimates.TABLE_ALLOWANCE);
-        GrowingList<String> modelNames = new GrowingList<>(scratch, meter);
-        for (int index = 0; index < modelFiles.size(); index++) {
-            for (ModelDeclaration declaration : modelFiles.get(index)) {
-                meter.tick();
-                Name name = declaration.name();
-                Entry entry = declared.get(name.text());
-                if (entry == null) {
-                    // The map entry and the name's slot in the array of names for messages; its
-                    // slot in the list of distinct names is accounted by capacity.
-                    chargeNameMap(Estimates.MAP_ENTRY + Estimates.SLOT);
-                    declared.put(name.text(), new Entry(declaration, index));
-                    modelNames.add(name.text());
-                } else {
-                    if (entry.lastFile != index && !Parser.isReserved(name)) {
-                        sink.report(name.position().error(Messages.CTM_NAME_DUP, declaration.file(),
-                                Messages.declarationInTwoFiles(name.text(), entry.earliest.file(), declaration.file())));
-                    }
-                    entry.lastFile = index;
-                }
-            }
-        }
+        GrowingList<String> modelNames = declare(modelFiles, declared);
         Reservation storage = budget.reserve(RESULT_BYTES + CHECK_BYTES * checks.size());
         boolean handedOver = false;
         try {
@@ -189,6 +187,36 @@ public final class CrossFileRules {
                 storage.close();
             }
         }
+    }
+
+    /**
+     * Puts the declarations of all files into a map by their names, reports each name that is declared
+     * in two files, and returns the distinct names in the order in which they are first declared.
+     */
+    private GrowingList<String> declare(List<List<ModelDeclaration>> modelFiles, Map<String, Entry> declared) {
+        chargeNameMap(Estimates.TABLE_ALLOWANCE);
+        GrowingList<String> modelNames = new GrowingList<>(scratch, meter);
+        for (int index = 0; index < modelFiles.size(); index++) {
+            for (ModelDeclaration declaration : modelFiles.get(index)) {
+                meter.tick();
+                Name name = declaration.name();
+                Entry entry = declared.get(name.text());
+                if (entry == null) {
+                    // The map entry and the name's slot in the array of names for messages; its
+                    // slot in the list of distinct names is accounted by capacity.
+                    chargeNameMap(Estimates.MAP_ENTRY + Estimates.SLOT);
+                    declared.put(name.text(), new Entry(declaration, index));
+                    modelNames.add(name.text());
+                } else {
+                    if (entry.lastFile != index && !Parser.isReserved(name)) {
+                        sink.report(name.position().error(Messages.CTM_NAME_DUP, declaration.file(),
+                                Messages.declarationInTwoFiles(name.text(), entry.earliest.file(), declaration.file())));
+                    }
+                    entry.lastFile = index;
+                }
+            }
+        }
+        return modelNames;
     }
 
     /** Resolves the model of a check, or reports why it does not resolve and returns null. */

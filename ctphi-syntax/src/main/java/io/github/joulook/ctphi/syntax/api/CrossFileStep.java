@@ -77,26 +77,59 @@ public final class CrossFileStep {
         if (sink == null) {
             throw new NullPointerException("sink");
         }
-        for (int index = 0; index < models.size(); index++) {
-            ModelFile model = models.get(index);
-            if (model == null) {
-                throw new NullPointerException("models[" + index + "]");
-            }
-            requireUsable(model.parsed(), model.isClosed(), model.file());
-        }
+        requireUsable(models);
         requireUsable(properties.parsed(), properties.isClosed(), properties.file());
-        // The list of the files' declaration lists has a known size: reserved, then made; the
-        // inner lists are the results' own.
-        Reservation list = budget.reserve(Estimates.ARRAY_HEADER + Estimates.SLOT * models.size());
+        Reservation list = reserveLists(budget, models);
         try {
-            List<List<ModelDeclaration>> declarations = new ArrayList<>(models.size());
-            for (ModelFile model : models) {
-                declarations.add(model.declarations());
-            }
-            return apply(declarations, properties.checks(), budget, sink);
+            return apply(declarationsOf(models), properties.checks(), budget, sink);
         } finally {
             list.close();
         }
+    }
+
+    /**
+     * Runs the part of the step that needs no property file: each declaration whose name an earlier
+     * model file declares too gives {@code E-CTM-NAME-DUP}, with the file it stands in.
+     *
+     * @param models the results of reading the model files, in command-line order
+     * @param budget the budget, polled and charged; all is given back on return, whatever is thrown
+     * @param sink where the diagnostics go
+     * @throws NullPointerException if an argument or an element of {@code models} is null
+     * @throws IllegalArgumentException if a file was not parsed to its end
+     * @throws IllegalStateException if a result is closed
+     * @throws LimitExceeded if a limit is reached
+     * @throws Interrupted if the budget is interrupted
+     */
+    public static void declarations(List<ModelFile> models, Budget budget, DiagnosticSink sink) {
+        if (models == null) {
+            throw new NullPointerException("models");
+        }
+        if (budget == null) {
+            throw new NullPointerException("budget");
+        }
+        if (sink == null) {
+            throw new NullPointerException("sink");
+        }
+        requireUsable(models);
+        Reservation list = reserveLists(budget, models);
+        try {
+            CrossFileRules.declarations(declarationsOf(models), budget, sink);
+        } finally {
+            list.close();
+        }
+    }
+
+    /** Reserves the list of the files' declaration lists, whose size is known; the inner lists are the results' own. */
+    private static Reservation reserveLists(Budget budget, List<ModelFile> models) {
+        return budget.reserve(Estimates.ARRAY_HEADER + Estimates.SLOT * models.size());
+    }
+
+    private static List<List<ModelDeclaration>> declarationsOf(List<ModelFile> models) {
+        List<List<ModelDeclaration>> declarations = new ArrayList<>(models.size());
+        for (ModelFile model : models) {
+            declarations.add(model.declarations());
+        }
+        return declarations;
     }
 
     /**
@@ -158,6 +191,16 @@ public final class CrossFileStep {
             }
         }
         return result;
+    }
+
+    private static void requireUsable(List<ModelFile> models) {
+        for (int index = 0; index < models.size(); index++) {
+            ModelFile model = models.get(index);
+            if (model == null) {
+                throw new NullPointerException("models[" + index + "]");
+            }
+            requireUsable(model.parsed(), model.isClosed(), model.file());
+        }
     }
 
     private static void requireUsable(boolean parsed, boolean closed, String file) {
