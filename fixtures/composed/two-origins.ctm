@@ -1,0 +1,22 @@
+// Discrete timed graph of the network N, written by 'ctphi compose'.
+// Source files, in command-line order:
+//   "n.ctm"
+// composed-graph-no-dense-verdict: A graph written by `compose` is checked as a graph, so it gets no dense-time verdict even where its source network would.
+// network-tick-semantics: A `clauseS` written directly in the property (raw, not generated from a member) on a network is decided in the tick semantics only, not in the integer or event-trace semantics.
+// A state's label holds the events of the step that led to it, the location of each automaton, and propositions.
+// The clock values of a state follow it: x=2 is the value 2; x>2 any value above 2, the largest constant for x.
+// Edges: [1,1] lets one time unit pass; [0,0] is a step. A:1 is the first edge of automaton A as written,
+// A:1+B:2 a handshake of a sending and a receiving edge; a comma separates steps with the same result.
+dtg N {
+  events a;
+  props l, m;
+  state q0 {l};
+  state q1 {a, m};
+  state q2 {m};
+  edge q0 -> q0 [1,1];
+  edge q0 -> q1 [0,0]; // A:1, A:2
+  edge q0 -> q0 [0,0]; // A:3
+  edge q1 -> q2 [1,1];
+  edge q2 -> q2 [1,1];
+  init q0;
+}

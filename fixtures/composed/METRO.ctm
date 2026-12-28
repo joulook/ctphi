@@ -1,0 +1,79 @@
+// Discrete timed graph of the network system, written by 'ctphi compose'.
+// Source files, in command-line order:
+//   "swcA.tg"
+//   "swcB.tg"
+// The components are composed by ctphi's own rule: a step is one edge of one component or one handshake of two.
+// Kronos also lets independent edges of several components move together, so its product can differ.
+// composed-graph-no-dense-verdict: A graph written by `compose` is checked as a graph, so it gets no dense-time verdict even where its source network would.
+// network-tick-semantics: A `clauseS` written directly in the property (raw, not generated from a member) on a network is decided in the tick semantics only, not in the integer or event-trace semantics.
+// A state's label holds the events of the step that led to it, the location of each automaton, and propositions.
+// The clock values of a state follow it: x=2 is the value 2; x>2 any value above 2, the largest constant for x.
+// Edges: [1,1] lets one time unit pass; [0,0] is a step. A:1 is the first edge of automaton A as written,
+// A:1+B:2 a handshake of a sending and a receiving edge; a comma separates steps with the same result.
+dtg system {
+  events TAU_A_1, TAU_A_2, GETDATA, RUNME, TAU_A_3, TAU_B_1, TAU_B_2;
+  props swcA@0, swcA@1, swcA@2, swcA@3, swcA@4, swcB@0, swcB@1, swcB@2, START1, TRIGGERED1, PROCESSING1, OUTPUT1, SOURCE, START2, TRIGGERED2, TARGET;
+  state q0 {swcA@0, swcB@0, START1, START2}; // X1=0, Y1=0, Z1=0, Y2=0
+  state q1 {swcA@0, swcB@0, START1, START2}; // X1=1, Y1=1, Z1>0, Y2=1
+  state q2 {swcA@0, swcB@0, START1, START2}; // X1=2, Y1=2, Z1>0, Y2=2
+  state q3 {swcA@0, swcB@0, START1, START2}; // X1=3, Y1=3, Z1>0, Y2=3
+  state q4 {swcA@0, swcB@0, START1, START2}; // X1=4, Y1=4, Z1>0, Y2=4
+  state q5 {swcA@0, swcB@0, START1, START2}; // X1=5, Y1>4, Z1>0, Y2>4
+  state q6 {swcA@0, swcB@0, START1, START2}; // X1=6, Y1>4, Z1>0, Y2>4
+  state q7 {swcA@0, swcB@0, START1, START2}; // X1=7, Y1>4, Z1>0, Y2>4
+  state q8 {swcA@0, swcB@0, START1, START2}; // X1=8, Y1>4, Z1>0, Y2>4
+  state q9 {swcA@0, swcB@0, START1, START2}; // X1=9, Y1>4, Z1>0, Y2>4
+  state q10 {swcA@0, swcB@0, START1, START2}; // X1=10, Y1>4, Z1>0, Y2>4
+  state q11 {TAU_A_1, swcA@1, swcB@0, TRIGGERED1, START2}; // X1=0, Y1=0, Z1>0, Y2>4
+  state q12 {swcA@1, swcB@0, TRIGGERED1, START2}; // X1=1, Y1=1, Z1>0, Y2>4
+  state q13 {swcA@1, swcB@0, TRIGGERED1, START2}; // X1=2, Y1=2, Z1>0, Y2>4
+  state q14 {swcA@1, swcB@0, TRIGGERED1, START2}; // X1=3, Y1=3, Z1>0, Y2>4
+  state q15 {swcA@1, swcB@0, TRIGGERED1, START2}; // X1=4, Y1=4, Z1>0, Y2>4
+  state q16 {TAU_A_2, swcA@2, swcB@0, PROCESSING1, START2}; // X1=4, Y1=0, Z1>0, Y2>4
+  state q17 {GETDATA, swcA@3, swcB@0, OUTPUT1, START2}; // X1=4, Y1=0, Z1=0, Y2>4
+  state q18 {RUNME, swcA@4, swcB@1, SOURCE, TRIGGERED2}; // X1=4, Y1=0, Z1=0, Y2=0
+  state q19 {TAU_A_3, swcA@0, swcB@1, START1, TRIGGERED2}; // X1=4, Y1=0, Z1=0, Y2=0
+  state q20 {swcA@0, swcB@1, START1, TRIGGERED2}; // X1=5, Y1=1, Z1>0, Y2=1
+  state q21 {swcA@0, swcB@1, START1, TRIGGERED2}; // X1=6, Y1=2, Z1>0, Y2=2
+  state q22 {swcA@0, swcB@1, START1, TRIGGERED2}; // X1=7, Y1=3, Z1>0, Y2=3
+  state q23 {swcA@0, swcB@1, START1, TRIGGERED2}; // X1=8, Y1=4, Z1>0, Y2=4
+  state q24 {TAU_B_1, swcA@0, swcB@2, START1, TARGET}; // X1=8, Y1=4, Z1>0, Y2=0
+  state q25 {TAU_B_2, swcA@0, swcB@0, START1, START2}; // X1=8, Y1=4, Z1>0, Y2=0
+  state q26 {swcA@0, swcB@0, START1, START2}; // X1=9, Y1>4, Z1>0, Y2=1
+  state q27 {swcA@0, swcB@0, START1, START2}; // X1=10, Y1>4, Z1>0, Y2=2
+  state q28 {TAU_A_1, swcA@1, swcB@0, TRIGGERED1, START2}; // X1=0, Y1=0, Z1>0, Y2=2
+  state q29 {swcA@1, swcB@0, TRIGGERED1, START2}; // X1=1, Y1=1, Z1>0, Y2=3
+  state q30 {swcA@1, swcB@0, TRIGGERED1, START2}; // X1=2, Y1=2, Z1>0, Y2=4
+  edge q0 -> q1 [1,1];
+  edge q1 -> q2 [1,1];
+  edge q2 -> q3 [1,1];
+  edge q3 -> q4 [1,1];
+  edge q4 -> q5 [1,1];
+  edge q5 -> q6 [1,1];
+  edge q6 -> q7 [1,1];
+  edge q7 -> q8 [1,1];
+  edge q8 -> q9 [1,1];
+  edge q9 -> q10 [1,1];
+  edge q10 -> q11 [0,0]; // swcA:1
+  edge q11 -> q12 [1,1];
+  edge q12 -> q13 [1,1];
+  edge q13 -> q14 [1,1];
+  edge q14 -> q15 [1,1];
+  edge q15 -> q16 [0,0]; // swcA:2
+  edge q16 -> q17 [0,0]; // swcA:3+swcB:2
+  edge q17 -> q18 [0,0]; // swcA:4+swcB:1
+  edge q18 -> q19 [0,0]; // swcA:5
+  edge q19 -> q20 [1,1];
+  edge q20 -> q21 [1,1];
+  edge q21 -> q22 [1,1];
+  edge q22 -> q23 [1,1];
+  edge q23 -> q24 [0,0]; // swcB:3
+  edge q24 -> q25 [0,0]; // swcB:5
+  edge q25 -> q26 [1,1];
+  edge q26 -> q27 [1,1];
+  edge q27 -> q28 [0,0]; // swcA:1
+  edge q28 -> q29 [1,1];
+  edge q29 -> q30 [1,1];
+  edge q30 -> q14 [1,1];
+  init q0;
+}

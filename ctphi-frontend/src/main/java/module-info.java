@@ -15,8 +15,8 @@
  */
 
 /**
- * The front end: builds the composed graph of a network of timed automata and keeps, for each of its
- * edges, the edges of the network that it comes from.
+ * The front end: builds the composed graph of a network of timed automata, keeps for each of its
+ * edges the edges of the network that it comes from, and writes the graph as a model file.
  */
 module io.github.joulook.ctphi.frontend {
     requires transitive io.github.joulook.ctphi.core;

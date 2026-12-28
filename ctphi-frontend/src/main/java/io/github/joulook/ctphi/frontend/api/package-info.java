@@ -15,7 +15,7 @@
  */
 
 /**
- * Public API of the front end: the composed graph of a network of timed automata, and its
- * construction.
+ * Public API of the front end: the composed graph of a network of timed automata, its construction,
+ * and the writer of its model file.
  */
 package io.github.joulook.ctphi.frontend.api;

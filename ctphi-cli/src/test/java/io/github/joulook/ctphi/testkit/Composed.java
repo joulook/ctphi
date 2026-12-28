@@ -56,6 +56,17 @@ final class Composed {
             + " edge u0 -> u1 sync c? emit {e}; }";
     static final String THREE_HEAD = "network N { events a, b, d, e; clocks ; channels c; ";
     static final String THREE_ON_ONE_CHANNEL = THREE_HEAD + SENDER_A + SENDER_B + RECEIVER_C + " }";
+    static final String NO_SUCCESSOR = "network N { events ; clocks x; automaton A { location l inv x <= 1;"
+            + " location m inv x <= 0; init l; edge l -> m guard x >= 1; } }";
+    static final String HANDSHAKE_AND_EDGE = "network N { events ; clocks ; channels c; automaton A { location l;"
+            + " init l; edge l -> l sync c!; edge l -> l; } automaton B { location u; init u; edge u -> u sync c?; } }";
+    /** Every name is a keyword of the language, or that of a state in the file written from the graph. */
+    static final String KEYWORDS = "network N { events state, edge; clocks inf, q0; automaton dtg {"
+            + " location props inv inf <= 1; location init; init props;"
+            + " edge props -> init guard q0 >= 1 emit {state, edge}; } }";
+    /** The component files A and B of two components with propositions. */
+    static final List<String> TWO_COMPONENTS = List.of(
+            "loc: 0 prop: P Q trans: TRUE => a ; ; goto 1 loc: 1 prop: P", "loc: 0 prop: P R");
     static final Path METRO = Path.of(System.getProperty("ctphi.repository"), "fixtures", "kronos", "METRO");
     static final List<Path> METRO_FILES = List.of(METRO.resolve("swcA.tg"), METRO.resolve("swcB.tg"));
 
@@ -67,12 +78,16 @@ final class Composed {
             return NetworkComposer.compose(network, budget);
         }
 
-        /** Returns the dump of the graph composed within an unlimited budget. */
+        /**
+         * Returns the dump of the graph composed within an unlimited budget, after checking that the graph is
+         * read back unchanged from the file written from it.
+         */
         List<String> dump() {
             Budget budget = Budget.unlimited();
             List<String> lines = new ArrayList<>();
             try (ComposedGraph composed = compose(budget)) {
                 ComposedDump.dump(network, composed, lines);
+                ComposedFiles.checkReadingBack(network, composed);
                 assertEquals(0, composed.graph().initialState().getAsInt());
                 assertEquals(composed.graph().stateCount(), budget.claimedStates());
             }
