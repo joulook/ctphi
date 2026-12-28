@@ -1,0 +1,11 @@
+// A network without events.
+network N {
+  events ;
+  clocks x;
+  automaton A {
+    location l inv x <= 1;
+    location m;
+    init l;
+    edge l -> m guard x == 1 reset x;
+  }
+}

@@ -1,0 +1,16 @@
+// One automaton that emits a and b in turn, with fixed times between them after the start.
+network Cycle {
+  events a, b;
+  clocks x;
+  automaton A {
+    location l0 inv x <= 4;
+    location l1 inv x <= 3;
+    location l2 inv x <= 1;
+    location l3 inv x <= 3;
+    init l0;
+    edge l0 -> l1 guard x == 4 reset x emit {a};
+    edge l1 -> l2 guard x == 3 reset x emit {a};
+    edge l2 -> l3 guard x == 1 emit {b};
+    edge l3 -> l2 guard x == 3 reset x emit {a};
+  }
+}

@@ -1,0 +1,12 @@
+// The location P is never entered, so the proposition P is true in no state.
+network N {
+  events a, b;
+  clocks ;
+  automaton A {
+    location l;
+    location P;
+    init l;
+    edge l -> l emit {a};
+    edge l -> l emit {b};
+  }
+}

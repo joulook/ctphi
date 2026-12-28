@@ -1,0 +1,12 @@
+// Only the edge that is never taken has the event b.
+network N {
+  events a, b;
+  clocks ;
+  automaton A {
+    location loop;
+    location dead;
+    init loop;
+    edge loop -> loop emit {a};
+    edge dead -> dead emit {b};
+  }
+}

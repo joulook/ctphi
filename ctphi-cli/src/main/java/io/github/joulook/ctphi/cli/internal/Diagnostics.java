@@ -159,17 +159,41 @@ public final class Diagnostics {
         return files.isEmpty() ? reason : files + ": " + reason;
     }
 
+    /**
+     * Returns the message {@code text} for a line of its own: escaped as {@link #quote} does, but whole,
+     * without quotation marks around it and with every apostrophe as itself. A message may hold text of
+     * an input, such as a path; no such text can end the line or change how it is shown.
+     *
+     * @param text the message
+     * @return the message on one line
+     */
+    public static String oneLine(String text) {
+        StringBuilder line = new StringBuilder(text.length() + 16);
+        escape(text, text.length(), false, line);
+        return line.toString();
+    }
+
     private static String quote(String text, int maxCodePoints) {
         int length = text.codePointCount(0, text.length());
         int end = length > maxCodePoints ? text.offsetByCodePoints(0, maxCodePoints) : text.length();
         StringBuilder quoted = new StringBuilder(end + 16).append('\'');
+        escape(text, end, true, quoted);
+        quoted.append('\'');
+        if (end < text.length()) {
+            quoted.append("... (").append(length).append(" characters)");
+        }
+        return quoted.toString();
+    }
+
+    /** Appends the first {@code end} UTF-16 units of {@code text}, escaped, to {@code quoted}. */
+    private static void escape(String text, int end, boolean escapeApostrophe, StringBuilder quoted) {
         int i = 0;
         while (i < end) {
             int codePoint = text.codePointAt(i);
             int units = Character.charCount(codePoint);
             if (codePoint == '\\') {
                 quoted.append("\\\\");
-            } else if (codePoint != '\'' && isPrintable(codePoint)) {
+            } else if (!(escapeApostrophe && codePoint == '\'') && isPrintable(codePoint)) {
                 quoted.appendCodePoint(codePoint);
             } else {
                 for (int k = i; k < i + units; k++) {
@@ -178,11 +202,6 @@ public final class Diagnostics {
             }
             i += units;
         }
-        quoted.append('\'');
-        if (end < text.length()) {
-            quoted.append("... (").append(length).append(" characters)");
-        }
-        return quoted.toString();
     }
 
     /** Returns whether {@code codePoint} can be printed as itself in a one-line diagnostic. */

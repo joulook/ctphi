@@ -50,7 +50,7 @@ import java.util.Set;
  * @param checks the check ids given with {@code --check}, in order
  * @param model the network given with {@code --model}, or null
  * @param modelName the name given with {@code --model-name}, or null
- * @param format the report format
+ * @param format the report format; {@code compose} writes no report and does not take the option
  * @param output the output file, or null for standard output
  * @param evidence the evidence directory, or null
  * @param maxStates the state limit, {@link Budget#NO_LIMIT} if none
@@ -200,7 +200,7 @@ record CommandLine(Command command, List<InputFile> inputs, List<String> checks,
 
     private static boolean appliesTo(String option, Command command) {
         return switch (option) {
-            case "--check" -> command != Command.COMPOSE;
+            case "--check", "--format" -> command != Command.COMPOSE;
             case "--model" -> command == Command.COMPOSE;
             case "--evidence" -> command == Command.CHECK;
             default -> true;

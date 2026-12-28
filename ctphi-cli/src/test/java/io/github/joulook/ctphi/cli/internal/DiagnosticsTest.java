@@ -66,6 +66,15 @@ class DiagnosticsTest {
     }
 
     @Test
+    void aMessageStaysWholeOnItsLine() {
+        assertEquals("the file 'a' and \"b\"", Diagnostics.oneLine("the file 'a' and \"b\""));
+        assertEquals("x\\u000actphi: forged \\\\u000a \\u202e", Diagnostics.oneLine("x\nctphi: forged \\u000a \u202E"));
+        assertEquals("\\ud800caf\u00e9 \uD83D\uDE00", Diagnostics.oneLine("\uD800caf\u00e9 \uD83D\uDE00"));
+        assertEquals("y".repeat(1000), Diagnostics.oneLine("y".repeat(1000)));
+        assertEquals("", Diagnostics.oneLine(""));
+    }
+
+    @Test
     void longTextIsShortenedWithItsLength() {
         String limit = "y".repeat(Diagnostics.MAX_CODE_POINTS);
         assertEquals("'" + limit + "'", Diagnostics.quote(limit));

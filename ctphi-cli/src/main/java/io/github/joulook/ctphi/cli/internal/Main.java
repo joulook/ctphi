@@ -18,7 +18,6 @@ package io.github.joulook.ctphi.cli.internal;
 
 import io.github.joulook.ctphi.cli.api.ExitCode;
 import io.github.joulook.ctphi.cli.internal.output.RunControl;
-import io.github.joulook.ctphi.core.api.Budget;
 import java.io.PrintStream;
 import java.util.List;
 
@@ -98,9 +97,9 @@ public final class Main {
             if (line == null) {
                 return invocation.code().code();
             }
-            control = new RunControl(Budget.of(line.maxStates(), line.maxMemory(), line.timeoutNanos()));
+            control = Cli.control(line);
             try {
-                return Cli.start(line, err).code();
+                return Cli.start(line, err, control).code();
             } finally {
                 control.complete();
             }
