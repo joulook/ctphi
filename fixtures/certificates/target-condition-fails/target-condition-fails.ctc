@@ -1,0 +1,20 @@
+ctphi-certificate-1
+tool 0.1.0
+model db2262af640d55c9940ac2d8a738a3095c0a5cc93c378ffa16a6811296947432
+property 710744fdcf5ab0f33e023ae70c82e78a6f3a9c5738b5efe3e5f4be3ab60e1c67
+check c1
+job c1.1
+witness target-condition-fails
+start q0
+node 1 step q0 1 1
+node 2 step q1 1 1
+node 3 step q2 1 1
+node 4 step q3 1 1
+part 1
+part 2
+part 3
+part 4
+trigger 0
+decided 2
+loop 3
+end

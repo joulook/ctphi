@@ -1,0 +1,20 @@
+ctphi-certificate-1
+tool 0.1.0
+model 14d62695c71483782d35243aee57b7c615bd629af427c6b567269863bf7081b7
+property 870308a84e02f5ea67fe31867a02d517c92c92e7110b9daf53885a6377b6f541
+check fewer
+job fewer.1
+witness left-fails-before-target
+start q0
+node 1 step q0 1 1
+node 2 step q1 1 1
+node 3 step q2 1 1
+node 4 step q3 1 1
+part 1
+part 2
+part 3
+part 4
+trigger 0
+decided 1
+loop 3
+end

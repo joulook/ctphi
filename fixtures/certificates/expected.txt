@@ -1,0 +1,97 @@
+# The outcome of every certificate, derived by hand: file, tab, CONFIRMED or the reason to reject it.
+# Each directory holds one model and one property file and the certificates for them. The digests in
+# the certificates are those of the two files, so a change of a file needs new certificates.
+target-never-comes/example.ctc	CONFIRMED
+target-never-comes/large-exponent.ctc	CONFIRMED
+target-never-comes/start-not-a-state.ctc	the start state is not a state of the model
+target-never-comes/start-not-initial.ctc	the start state is not the initial state of the model
+target-never-comes/source-not-a-state.ctc	node 2: the source is not a state of the model
+target-never-comes/edge-not-there.ctc	node 1: the source has no edge with this number
+target-never-comes/duration-outside.ctc	node 2: a step's duration is outside its edge's interval
+target-never-comes/unused-sequence-broken.ctc	node 4: the second node does not start where the first ends
+target-never-comes/unused-repetition-open.ctc	node 4: the repeated node does not end where it starts
+target-never-comes/part-misplaced.ctc	part 1: it does not start where the path has arrived
+target-never-comes/loop-open.ctc	the loop does not end where it starts
+target-never-comes/kind-of-a-clause.ctc	the witness kind does not belong to the constraint of the check
+target-never-comes/not-both-events.ctc	the two events do not both occur at the trigger position
+target-never-comes/no-event-at-trigger.ctc	the event of the witness does not occur at the trigger position
+target-never-comes/order-excluded.ctc	the bounds allow no distance in this order; another witness kind says that
+target-never-comes/exactly-the-upper-bound.ctc	the time from the trigger position to the decided position does not violate the bounds
+target-never-comes/start-before-node-before-kind.ctc	the start state is not the initial state of the model
+target-never-comes/node-before-kind.ctc	node 2: a step's duration is outside its edge's interval
+second-target-late/second-target-late.ctc	CONFIRMED
+second-target-late/target-before-decided.ctc	the matching occurrence comes before the decided position is reached
+target-then-source-at-once/source-in-time.ctc	the time from the trigger position to the decided position does not violate the bounds
+target-then-source-later/source-too-late.ctc	CONFIRMED
+target-then-source-later/target-before-source.ctc	CONFIRMED
+target-then-source-later/source-too-early.ctc	CONFIRMED
+target-then-source-later/order-allowed.ctc	the bounds allow the two occurrences in this order
+both-at-once/simultaneous.ctc	CONFIRMED
+both-at-once/decided-elsewhere.ctc	for this witness kind the decided position must be the trigger position
+both-at-once/same-time-allowed.ctc	the bounds allow the two occurrences at the same time
+both-at-once/match-not-after.ctc	the matching occurrence is not after the trigger position
+second-source-with-first-target/different-numbers.ctc	the two occurrences at the trigger position have different numbers
+one-long-step/target-too-late.ctc	CONFIRMED
+target-at-the-lower-bound/target-in-time.ctc	the time from the trigger position to the decided position does not violate the bounds
+target-can-be-avoided/target-missing.ctc	CONFIRMED
+time-stops/loop-without-time.ctc	the loop takes no time
+alternating-cycle/target-too-early.ctc	CONFIRMED
+alternating-cycle/second-target-too-early.ctc	CONFIRMED
+alternating-cycle/target-too-late.ctc	CONFIRMED
+alternating-cycle/source-before-target.ctc	CONFIRMED
+alternating-cycle/not-the-match.ctc	the decided position is not the matching occurrence
+alternating-cycle/target-still-occurs.ctc	the event still occurs after the decided position
+source-never-comes/source-missing.ctc	CONFIRMED
+parallel-edges/second-edge.ctc	CONFIRMED
+parallel-edges/duration-of-the-other-edge.ctc	node 1: a step's duration is outside its edge's interval
+single-state/condition-violated.ctc	CONFIRMED
+single-state/condition-holds.ctc	the condition of the clause holds at the trigger position
+single-state/location-violated.ctc	CONFIRMED
+two-sources-no-target/counts-differ.ctc	CONFIRMED
+target-before-the-trigger/no-pending-target.ctc	CONFIRMED
+target-at-the-trigger/zero-outside-window.ctc	CONFIRMED
+target-at-the-trigger/zero-inside-window.ctc	the occurrence at the trigger position does not violate the clause
+target-at-the-trigger/forbidden-in-open-window.ctc	CONFIRMED
+target-at-the-trigger/forbidden-in-closed-window.ctc	CONFIRMED
+left-condition/left-fails.ctc	CONFIRMED
+left-condition/left-holds.ctc	the left condition holds at the decided position
+left-condition/frozen-count-below.ctc	the left condition holds at the decided position
+left-condition/frozen-count-not-reached.ctc	CONFIRMED
+target-condition-fails/target-condition-fails.ctc	CONFIRMED
+target-condition-holds/target-condition-holds.ctc	the target condition holds at the decided position
+target-after-one/target-early.ctc	CONFIRMED
+target-after-one/target-late.ctc	CONFIRMED
+target-after-one/target-inside-a-sequence.ctc	the event still occurs after the decided position
+no-target/target-never-occurs.ctc	CONFIRMED
+no-target/trigger-false.ctc	the trigger condition does not hold at the trigger position
+no-target/skipped.ctc	the skip condition holds at the trigger position
+no-target/target-pending.ctc	a target is present or pending at the trigger position
+no-target/no-target-at-trigger.ctc	the matching occurrence is not at the trigger position
+candidate-after-one/window-to0open.ctc	the time from the trigger position to the decided position does not violate the bounds
+candidate-after-one/window-to1open.ctc	the time from the trigger position to the decided position does not violate the bounds
+candidate-after-one/window-to0.ctc	the time from the trigger position to the decided position does not violate the bounds
+candidate-after-one/window-to1.ctc	CONFIRMED
+candidate-after-one/window-above0.ctc	CONFIRMED
+candidate-after-one/window-above1.ctc	the time from the trigger position to the decided position does not violate the bounds
+candidate-after-one/window-from0.ctc	CONFIRMED
+candidate-after-one/window-from1.ctc	CONFIRMED
+candidate-after-one/window-from2.ctc	the time from the trigger position to the decided position does not violate the bounds
+no-candidate/window-to0open.ctc	the decided position is not the matching occurrence
+no-candidate/window-to1open.ctc	the decided position is not the matching occurrence
+no-candidate/window-to0.ctc	the decided position is not the matching occurrence
+no-candidate/window-to1.ctc	the decided position is not the matching occurrence
+no-candidate/window-above0.ctc	the decided position is not the matching occurrence
+no-candidate/window-above1.ctc	the decided position is not the matching occurrence
+no-candidate/window-from0.ctc	the decided position is not the matching occurrence
+no-candidate/window-from1.ctc	the decided position is not the matching occurrence
+no-candidate/window-from2.ctc	the decided position is not the matching occurrence
+candidate-has-come-before/nothing-pending.ctc	no matching occurrence is pending at the trigger position
+unbounded-edge-to-target/target-late.ctc	CONFIRMED
+waiting-in-a-state/target-late.ctc	CONFIRMED
+waiting-in-a-state/target-never-occurs.ctc	CONFIRMED
+waiting-in-a-cycle/target-late.ctc	CONFIRMED
+waiting-in-a-cycle/target-never-occurs.ctc	CONFIRMED
+loop-after-the-target/target-late.ctc	CONFIRMED
+bounded-edge-to-target/target-late.ctc	CONFIRMED
+bounded-edge-to-target/target-early.ctc	CONFIRMED
+state-visited-twice/target-late.ctc	CONFIRMED

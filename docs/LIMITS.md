@@ -93,6 +93,75 @@ On very large graphs, a time limit can take effect a few seconds late: ctphi doe
 enlarges a very large array or while the garbage collector halts the program. The longest time between two
 checks was about 1 second for a graph with 33 million edges, and 2.2 seconds for one with 96 million.
 
+## Certificates with nested repetitions
+
+No command replays certificates in this build. This section describes the checker as a library, with the
+limits that a program gives to it. The [format](schema/ctphi-certificate-1.md) is described on its own page.
+
+The checker never writes the path of a certificate out, so a number of repetitions costs almost nothing, however
+large it is. But a node may repeat a node that repeats another one, and so on. Each such level can make the
+duration and the two counts up to 1001 digits longer, and the checker computes them exactly. Every further node
+that uses a node with such long numbers, even in a short line such as `node 502 cat 501 2`, gets three numbers
+of that length of its own. In the worst case the memory therefore grows with the square of the size of the file:
+in the three cases with 125, 250 and 500 repetitions below, twice the file needed four times the memory. The time
+of a replay grows with the size of the numbers that it makes, and so with the square of the size of the file at
+most.
+
+So a small file can ask for much of both. Among the measured cases, a file of 1.0 MB with 1,600 nested repetitions
+and 23,000 lines that use the outermost one needs 14.2 GB for its replay, and another file of 1.0 MB, in which 33,000
+parts of the path are the outermost of 700 repetitions, takes 17 s. Other files may cost more. A memory limit
+covers these numbers and stops such a replay, in the way that the first section describes; without a limit, the
+Java heap can run out. A program that replays certificates of others should give one.
+
+These are the measured cases, with 8 cores and 28 GB of heap, each in a Java virtual machine of its own, and for its
+first replay there; later ones were up to three and a half times as fast. *Accounted* is what the certificate keeps
+after reading, and *peak* what its replay needs besides at its largest moment. Where two times are given, the
+first is that under the parallel collector and the second that under G1.
+
+| Certificate | Input of the program | File | Reading | Accounted | Replay | Peak |
+|---|---|---|---|---|---|---|
+| 100,000 steps, each its own part | `steps-100000` | 3.4 MB | 0.1 s | 9.7 MB | 0.08 s | 3.2 MB |
+| 1,000,000 steps, each its own part | `steps-1000000` | 36 MB | 0.5 / 0.6 s | 90 MB | 0.4 / 0.3 s | 32 MB |
+| 10,000 sequences, each twice the one before | `doubles-10000` | 0.24 MB | 0.02 s | 0.21 MB | 0.02 / 0.03 s | 21 MB |
+| 100 nested repetitions, each with a number of 1001 digits | `powers-100-1001` | 0.10 MB | 0.03 s | 0.06 MB | 0.3 / 0.4 s | 6.6 MB |
+| 300 of them | `powers-300-1001` | 0.31 MB | 0.04 / 0.03 s | 0.18 MB | 2.3 / 2.6 s | 57 MB |
+| 1,000 of them | `powers-1000-1001` | 1.0 MB | 0.06 s | 0.58 MB | 11 s | 627 MB |
+| 2,500 of them | `powers-2500-1001` | 2.6 MB | 0.1 s | 1.5 MB | 58 / 56 s | 3.9 GB |
+| 125 of them, and 4,500 lines that use the outermost one | `copies-125-1001-4500` | 0.22 MB | 0.03 s | 0.18 MB | 0.8 / 1.0 s | 0.71 GB |
+| 250 of them, and 9,000 such lines | `copies-250-1001-9000` | 0.43 MB | 0.04 s | 0.36 MB | 3.2 / 3.3 s | 2.8 GB |
+| 500 of them, and 18,000 such lines | `copies-500-1001-18000` | 0.88 MB | 0.05 s | 0.71 MB | 8.3 s | 11.4 GB |
+| 1,600 repetitions with numbers of 300 digits, and 23,000 such lines | `copies-1600-300-23000` | 1.0 MB | 0.04 / 0.05 s | 0.78 MB | 9.9 / 8.8 s | 14.2 GB |
+| 700 repetitions with numbers of 1001 digits, and 33,000 parts that are the outermost one | `parts-700-1001-33000` | 1.0 MB | 0.06 s | 0.68 MB | 17 / 16 s | 308 MB |
+
+The program is `CertificateMeasurement` in the test sources of `ctphi-cli`; it was run as
+`java -Xmx28g -XX:+UseParallelGC -cp ... io.github.joulook.ctphi.testkit.CertificateMeasurement INPUT`, and with
+`-XX:+UseG1GC`. A memory limit of half the peak stopped the replay in every case.
+
+A time limit can take effect late, by as much as the longest time in which the checker does not check for it. That
+is mostly the length of a garbage collection, which halts the program and can take more than a second. For
+`copies-500-1001-18000`, 60 time limits were spread over the time of a replay
+(`-Dctphi.deadlines=60`); the later ones were not reached, because the replays with a limit were faster than the one
+that gave this time, with 2 cores about twice as fast:
+
+| Collector | Cores | Limits reached | Latest stop after its limit | Longest time without a check |
+|---|---|---|---|---|
+| parallel | 8 | 48 of 60 | 1.0 s | 1.1 s |
+| parallel | 2 | 29 of 60 | 1.1 s | 1.3 s |
+| G1 | 8 | 47 of 60 | 0.6 s | 0.7 s |
+| G1 | 2 | 28 of 60 | 0.3 s | 0.6 s |
+
+These are the values of single runs, not bounds: another run with the parallel collector and 8 cores had 1.3 s without
+a check. How late a stop is depends on whether its limit falls into a long collection. A long multiplication is not
+the reason, since the checker makes it in pieces and can check the limits between them.
+
+One kind of work is not counted by its size: when a formula compares two counts, the comparison counts as one step,
+however long the counts are. About a thousand comparisons can pass between two checks, so with very long counts a
+formula with many comparisons can delay a stop further. None of the inputs above has such a formula, and this
+delay was not measured.
+
+After a garbage collection, the heap that a certificate kept was never more than its accounted size, except under
+G1 with a heap of 8 GB, where it was 1.2 times that size for 1,000,000 steps.
+
 ## Length of an input argument
 
 A model or property argument whose text, as given on the command line, is longer than 4096

@@ -1,0 +1,13 @@
+// The loop that takes time is one step after the target.
+dtg model {
+  events e, f;
+  state q0 {e};
+  state a {f};
+  state b;
+  edge q0 -> q0 [0,0];
+  edge q0 -> a [0,inf);
+  edge a -> b [0,0];
+  edge b -> a [0,0];
+  edge b -> b [1,1];
+  init q0;
+}

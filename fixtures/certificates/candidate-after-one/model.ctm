@@ -1,0 +1,11 @@
+// The matching occurrence comes after one time unit.
+dtg model {
+  events e, f;
+  state q0 {f};
+  state q1 {e};
+  state q2;
+  edge q0 -> q1 [1,1];
+  edge q1 -> q2 [1,1];
+  edge q2 -> q2 [1,1];
+  init q0;
+}

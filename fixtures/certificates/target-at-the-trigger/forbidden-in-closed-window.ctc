@@ -1,0 +1,16 @@
+ctphi-certificate-1
+tool 0.1.0
+model 6ad6afb6c12cb4cd08c04a5f826b27537937b22b4cfa8b18fe476b8a1777cf7d
+property 85c2b39da986ccbb46a3b391619b92166229c142d05d2968f7b97ad23016d749
+check closed
+job closed.1
+witness violation-at-trigger
+start q0
+node 1 step q0 1 1
+node 2 step q1 1 1
+part 1
+part 2
+trigger 0
+decided 0
+loop 1
+end

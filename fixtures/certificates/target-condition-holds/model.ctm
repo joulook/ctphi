@@ -1,0 +1,14 @@
+// The target comes with the proposition r.
+dtg model {
+  events e, f;
+  props r;
+  state q0 {e};
+  state q1;
+  state q2 {f, r};
+  state q3;
+  edge q0 -> q1 [1,1];
+  edge q1 -> q2 [1,1];
+  edge q2 -> q3 [1,1];
+  edge q3 -> q3 [1,1];
+  init q0;
+}

@@ -53,8 +53,8 @@ import org.junit.jupiter.api.Test;
  * </ul>
  *
  * <p>So the independent checker ({@code replay}) declares no dependency on any checking back end
- * and cannot obtain one through services. These rules concern module declarations only; they do
- * not detect code that uses reflection.
+ * and cannot obtain one through services. These rules concern module declarations only; that the main
+ * sources do not use reflection is checked by {@link ReflectionBanTest}.
  *
  * <p>The modules are found through the {@code module-info.class} files on the test class path. The
  * build passes the path and directory of every project in the system property

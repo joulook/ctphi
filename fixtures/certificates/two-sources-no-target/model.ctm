@@ -1,0 +1,11 @@
+// The number of sources without a target grows to two.
+dtg model {
+  events a, b;
+  state q0 {a};
+  state q1 {a};
+  state r;
+  edge q0 -> q1 [1,1];
+  edge q1 -> r [1,1];
+  edge r -> r [1,1];
+  init q0;
+}

@@ -1,0 +1,18 @@
+ctphi-certificate-1
+tool 0.1.0
+model b091b55c2a2d25b61e8099ed7c0e9eeb668902a4627405d3b6231daf22c29343
+property 765d4b285c45aa8fba0c1111622c21ef02dd7a56220a9f95f8320b9c16038394
+check c1
+job c1.1
+witness candidate-inside-window
+start q0
+node 1 step q0 1 1
+node 2 step q1 1 1
+node 3 step q2 1 1
+part 1
+part 2
+part 3
+trigger 0
+decided 1
+loop 2
+end

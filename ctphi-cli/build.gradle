@@ -51,6 +51,9 @@ tasks.named('test', Test) {
     systemProperty 'ctphi.repository', rootProject.projectDir.absolutePath
     inputs.files(rootProject.fileTree('fixtures'), rootProject.fileTree('docs'))
             .withPropertyName('repositoryFiles').withPathSensitivity(PathSensitivity.RELATIVE)
+    // The ban on reflection is checked in the main sources of all modules.
+    inputs.files(rootProject.subprojects.collect { it.fileTree('src/main/java') })
+            .withPropertyName('mainSources').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Checks the installed command: its lib directory and a run of `ctphi --version` on the module path.

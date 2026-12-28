@@ -48,6 +48,12 @@ Layout:
   as model files and as groups of component files, from fixed seeds. `composed_text.py` writes the model
   file of a composed graph, as `ctphi compose` does, and compares such a file with its graph through
   `input_reader.py`; the adapter's `compose` command runs `ctphi compose`.
+  `certificate.py` reads and replays certificate files, written from
+  [docs/schema/ctphi-certificate-1.md](../docs/schema/ctphi-certificate-1.md). It writes the path of a
+  certificate out as a list of positions, which ctphi never does, and takes at most 10,000 steps. It also
+  decides from the definition of a constraint alone whether a run violates it at a position.
+  `random_certificates.py` draws graphs, constraints and certificates from fixed seeds; the adapter's
+  `certificates` command replays them.
 - `distance/`: a reference for `sd`, the distance between the i-th occurrences of two events, on a
   graph (`dtg`), with finite and infinite bounds. `product.py` follows the runs of the graph with a
   pushdown system whose stack counts how far one event leads; `saturation.py` decides what this system
@@ -78,6 +84,13 @@ Layout:
   are written by hand; then it runs `ctphi compose` on the same networks as above and compares the bytes of
   the files, the exit codes and the summaries, and what the independent reader reads. Not compared are
   other messages and the use of memory.
+  `test_certificate_differential.py` checks the certificate reference on the files in
+  `fixtures/certificates`, whose outcomes were worked out by hand; checks on random runs, for every kind of
+  witness and all positions, that what it confirms is a violation by the definition, and that every
+  violation can be confirmed; and compares the outcomes and messages of ctphi with it on these files, on
+  2,000 random certificates, of which every second was changed in one place, and on malformed files. One file
+  of `fixtures/certificates` has too many steps for the reference. For a rejected certificate, a condition
+  misread for both would be found only by the outcomes worked out by hand.
   The four modules `test_distance_*.py` check the reference for distances alone; it is not compared
   with ctphi yet, so they do not need the adapter. `test_distance_solver.py` compares the solver with a
   search over all configurations up to a sufficient height, on 500 random systems.

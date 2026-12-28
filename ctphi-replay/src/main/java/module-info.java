@@ -20,10 +20,9 @@
  * end, never on a checking back end.
  */
 module io.github.joulook.ctphi.replay {
-    requires io.github.joulook.ctphi.core;
-    requires io.github.joulook.ctphi.syntax;
+    requires transitive io.github.joulook.ctphi.core;
+    requires transitive io.github.joulook.ctphi.syntax;
     requires io.github.joulook.ctphi.frontend;
 
-    // The package io.github.joulook.ctphi.replay.api is exported once it contains types;
-    // internal packages are never exported.
+    exports io.github.joulook.ctphi.replay.api;
 }

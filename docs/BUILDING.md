@@ -38,12 +38,12 @@ only. The build uses only Gradle's core plugins.
 - What `diffTest` adds to `check`: the checks of the report schema in `oracles/` (the golden
   reports and their rejected variants, and reports that the Java writers produce from random
   report models), and the differential tests of the graph algorithms, of the readers of `.ctm`,
-  `.ctp` and `.tg` files, of the composed graphs of networks, and of the files that `ctphi compose`
-  writes from them, byte for byte. They compare the Java code with
-  second implementations written in Python from the same rules. It also runs the tests of a Python
-  reference for the distance of two events, which is not compared with the Java code yet. The tests
-  that need the Java adapter, the random reports and the differential tests, run only under
-  `diffTest`; run directly with `python3 -m unittest`, they are skipped.
+  `.ctp` and `.tg` files, of the composed graphs of networks, of the files that `ctphi compose`
+  writes from them, byte for byte, and of the certificate checker: its outcomes and messages. They
+  compare the Java code with second implementations written in Python from the same rules. It also
+  runs the tests of a Python reference for the distance of two events, which is not compared with the
+  Java code yet. The tests that need the Java adapter, the random reports and the differential tests,
+  run only under `diffTest`; run directly with `python3 -m unittest`, they are skipped.
 - Seven tests of `ctphi-cli` take away a permission from a temporary directory or file and are
   skipped, through a JUnit assumption, when the file system lets the user act anyway, as it does
   for root: `CommandStartTest.uninspectableInputIsNoFailureAtTheStart`,
@@ -72,7 +72,11 @@ class path entries) and sources read as UTF-8, and running the tests:
   accounts its lists and quotes names the same way.
   Java exports whole packages, so that package holds nothing else; each module comes from the
   project of the same name.
-  These rules concern module declarations; they do not detect reflection;
+  These rules concern module declarations;
+- the main sources of every module do not name the parts of the Java library that find code by a name
+  at run time: reflection, method handles, class loaders and services. Without this, the certificate
+  checker could reach a checking back end that its module does not require. The check looks for the
+  names in the source text, outside comments and literals. It stops accidents, not intent;
 - the runtime class path of every module holds only modules of this build;
 - the installed command: its `lib` directory holds exactly the ctphi module jars, and
   `ctphi --version` runs on the module path and prints the version.
@@ -104,9 +108,9 @@ The build needs nothing beyond the Gradle distribution and the JUnit artifacts.
 
 ## Layout
 
-The modules `ctphi-core`, `ctphi-syntax`, `ctphi-graph`, `ctphi-frontend` and `ctphi-cli` contain
-code; the other modules are still empty. The table gives the role of each. Each `ctphi-<name>`
-directory is a Java module named `io.github.joulook.ctphi.<name>`.
+The modules `ctphi-core`, `ctphi-syntax`, `ctphi-graph`, `ctphi-frontend`, `ctphi-replay` and
+`ctphi-cli` contain code; the other modules are still empty. The table gives the role of each. Each
+`ctphi-<name>` directory is a Java module named `io.github.joulook.ctphi.<name>`.
 
 | Directory | Role |
 |---|---|
@@ -119,7 +123,7 @@ directory is a Java module named `io.github.joulook.ctphi.<name>`.
 | `ctphi-span`, `ctphi-causal` | fixed-span and causal-color checks |
 | `ctphi-combine` | the verdict combiner |
 | `ctphi-evidence` | certificates and explanations |
-| `ctphi-replay` | the independent certificate checker; it declares no dependency on the back ends |
+| `ctphi-replay` | the reader of certificate files ([format](schema/ctphi-certificate-1.md)) and the independent certificate checker, which no command uses yet; it declares no dependency on the back ends |
 | `ctphi-cli` | the `ctphi` command |
 | `oracles` | the Python reference implementations and the differential tests |
 | `buildSrc` | the build's own task types |

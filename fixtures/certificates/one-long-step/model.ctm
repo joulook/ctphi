@@ -1,0 +1,9 @@
+// The first step takes longer than the bounds allow.
+dtg model {
+  events a, b;
+  state q0 {a};
+  state q1;
+  edge q0 -> q1 [10,10];
+  edge q1 -> q1 [1,1];
+  init q0;
+}

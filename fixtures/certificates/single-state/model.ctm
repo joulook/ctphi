@@ -1,0 +1,8 @@
+// One state, repeated for ever.
+dtg model {
+  events a, b;
+  props A@0;
+  state q {a, A@0};
+  edge q -> q [1,1];
+  init q;
+}

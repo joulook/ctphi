@@ -1,0 +1,18 @@
+ctphi-certificate-1
+tool 0.1.0
+model 8538622953d4070d3f6393a287ac1e520d39a165c4e2afe9c965be6f17064f9a
+property 604990adb581b2de2a515565e73cd90a2e4890428a17c0456723cee9f837ac3c
+check c1
+job c1.1
+witness source-too-early
+start q0
+node 1 step q0 1 0
+node 2 step q1 1 1
+node 3 step q2 1 1
+part 1
+part 2
+part 3
+trigger 0
+decided 1
+loop 2
+end

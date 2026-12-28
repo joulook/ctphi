@@ -1,0 +1,11 @@
+// The target comes one time unit after the source.
+dtg model {
+  events e, f;
+  state q0 {e};
+  state q1 {f};
+  state q2;
+  edge q0 -> q1 [1,1];
+  edge q1 -> q2 [1,1];
+  edge q2 -> q2 [1,1];
+  init q0;
+}

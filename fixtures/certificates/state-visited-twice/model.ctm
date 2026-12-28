@@ -1,0 +1,17 @@
+// The way to the target visits a state twice.
+dtg model {
+  events e, f;
+  state q0 {e};
+  state a;
+  state b;
+  state t {f};
+  state z;
+  edge q0 -> q0 [0,0];
+  edge q0 -> a [0,0];
+  edge a -> b [0,inf);
+  edge b -> a [0,0];
+  edge a -> t [0,0];
+  edge t -> z [0,0];
+  edge z -> z [1,1];
+  init q0;
+}
