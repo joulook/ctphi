@@ -38,7 +38,7 @@ public final class Replay {
 
     /**
      * Replays a certificate. That the certificate was made for this model and this check is not
-     * compared here.
+     * compared here; see {@link CertificateStep}.
      *
      * <p>The path of the certificate is never expanded, so a repetition costs no more than three
      * multiplications by its exponent, for its duration and its two counts. Repetitions nested in each
