@@ -8,7 +8,8 @@ timed automata. It is written in Java 17 and has no runtime dependencies.
 > their divergence. The library also reads model (`.ctm`, see
 > [docs/MODEL-FILES.md](docs/MODEL-FILES.md)), component (`.tg`, see
 > [docs/KRONOS-INPUT.md](docs/KRONOS-INPUT.md)) and property (`.ctp`) files and applies their static
-> checks; the commands that use these readers are not yet available. The commands
+> checks, and builds the composed graph of a network of timed automata; the commands that use these
+> parts are not yet available. The commands
 > `check`, `compose` and `replay` are recognised but not implemented yet; they exit with code 6
 > and the message "not implemented in this build".
 
@@ -32,7 +33,7 @@ You need a JDK 17. Python 3.13 or later is needed only for the Python tests.
 
 See [docs/BUILDING.md](docs/BUILDING.md) for the other tasks, the checks, building without network
 access, and the layout of the modules, and [docs/LIMITS.md](docs/LIMITS.md) for the limits on
-memory and on inputs.
+memory, states, time and inputs.
 
 ## Exit codes
 

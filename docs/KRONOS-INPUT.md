@@ -54,7 +54,8 @@ This component needs a partner, another file that lists `open` in its `#sync`: g
 The files of a run form one network, in the order in which they are given. Each step of the network is
 an edge of one component alone, or a handshake of two edges of two components on a label that both list
 in `#sync`. An edge emits all its labels as events; a handshake emits those of both edges, at one
-moment, and the common label once. Independent edges interleave.
+moment, and the common label once. Independent edges interleave. Names are case-sensitive; a product
+file written by another tool may spell labels differently.
 
 This is ctphi's own composition. It is not claimed to be the product that Kronos builds, which also
 lets independent edges move together. That difference is not refused: a file with independent edges is
