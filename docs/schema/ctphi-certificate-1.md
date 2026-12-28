@@ -112,7 +112,8 @@ count    ::= [1-9][0-9]*
 
 A `number` (a duration or the number of repetitions) has at most 1001 digits. A `count` or an `index` is at
 most 2147483647. Names, the number of lines and the file have no limit of their own; the memory limit
-of the run bounds them. Repetitions nested in each other can need much memory and time.
+of the run bounds them. Repetitions nested in each other can need much memory and time, see
+[Limits of a run](../LIMITS.md#certificates-with-nested-repetitions).
 
 ## Errors of a file
 
