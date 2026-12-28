@@ -15,6 +15,7 @@
  */
 
 /**
- * The storage of numbers in blocks of bounded size, and a table of numbered rows that uses it.
+ * A network compiled into tables of numbers, and the storage in blocks of bounded size that the tables
+ * use.
  */
 package io.github.joulook.ctphi.frontend.internal;

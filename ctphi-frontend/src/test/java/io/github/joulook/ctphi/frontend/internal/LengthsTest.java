@@ -19,12 +19,14 @@ package io.github.joulook.ctphi.frontend.internal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.LimitExceeded;
+import io.github.joulook.ctphi.core.api.Reservation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
 /**
- * Tests the largest length of an array, 2<sup>31</sup> - 9.
+ * Tests the largest length of an array, 2<sup>31</sup> - 9, and two of the places that apply it.
  *
  * <p>{@link RowTable} applies it to the numbers of its rows and of their elements, which is not tested: it
  * takes these numbers from what is stored, so a test would have to store more than two thousand million
@@ -50,6 +52,25 @@ class LengthsTest {
     void aLargerLengthIsRefused() {
         for (long length : new long[] {LARGEST + 1, 1L << 31, 1L << 32, Long.MAX_VALUE}) {
             refused("a list has more than 2147483639 entries", () -> Lengths.limited(length, "a list has", "entries"));
+        }
+    }
+
+    @Test
+    void theTablesOfANetworkAreLimited() {
+        assertEquals(2_147_483_639, CompiledNetwork.limited(LARGEST, "locations"));
+        refused("a network has more than 2147483639 locations",
+                () -> CompiledNetwork.limited(LARGEST + 1, "locations"));
+    }
+
+    @Test
+    void theRoomForEventsIsLimitedBeforeItIsReserved() {
+        // Without the check, the reservation would be refused with another message.
+        Budget budget = new Budget(Budget.NO_LIMIT, 1_000_000, Budget.NO_LIMIT, () -> 0);
+        try (Reservation storage = budget.reserve(0)) {
+            EventSets sets = new EventSets(storage, budget.meter(), 1);
+            long before = storage.accountedBytes();
+            refused("an edge emits more than 2147483639 events", () -> sets.makeRoom(LARGEST + 1));
+            assertEquals(before, storage.accountedBytes());
         }
     }
 }
