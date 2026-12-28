@@ -504,8 +504,8 @@ class Atom:
 
 
 class Clause:
-    """A raw clause: its word, the pair (e, f), its formula fields with their `#` atoms, and its
-    `within` interval."""
+    """A raw clause: its word, the pair (e, f), its formula fields with their `#` atoms, the tree of
+    `_text` of each field, and its `within` interval."""
 
     def __init__(self, word, keyword, e, f):
         self.word = word
@@ -513,6 +513,7 @@ class Clause:
         self.e = e
         self.f = f
         self.fields = []    # (field name, [Atom])
+        self.trees = {}     # field name: tree
         self.within = None
 
 
@@ -1088,9 +1089,10 @@ class Parser:
 
     def bool(self, clause, field):
         self.atoms = []
-        text = _text(self.formula(self.boolatom))
+        tree = self.formula(self.boolatom)
         clause.fields.append((field, self.atoms))
-        return text
+        clause.trees[field] = tree
+        return _text(tree)
 
     def clause(self, word, keyword):
         self.expect("(")

@@ -87,6 +87,10 @@ import java.util.List;
  * <p>{@code compose}: reads on each line the arguments of one run of the command {@code compose}, separated by
  * tabs, runs it, and writes its exit code, the lines it wrote to standard error and a line {@code end}.
  *
+ * <p>{@code certificates}: reads on each line the paths of model files, a property file and a certificate,
+ * separated by tabs, and writes the outcome of replaying the certificate, as {@link CertificateDump} describes,
+ * each followed by a line {@code end}.
+ *
  * <p>A number is written in ASCII decimal digits without a sign or leading zeros. Input that is not
  * of this form, such as a malformed number, a second {@code label} line for one state or a line
  * outside a block, is refused with one line on standard error and exit status 1; a wrong command
@@ -95,7 +99,7 @@ import java.util.List;
 public final class Testkit {
 
     private static final List<String> COMMANDS = List.of("graphs", "reports", "readers", "groups", "components",
-            "networks", "composed", "compose");
+            "networks", "composed", "compose", "certificates");
 
     /** The largest number of states of one graph: the adapter is meant for small graphs. */
     private static final int MAX_STATES = 1_000_000;
@@ -181,8 +185,8 @@ public final class Testkit {
 
     /**
      * Runs one of the commands that dump what the readers make of files, with one path, or for
-     * {@code groups} and {@code networks} one group of paths separated by tabs, on each line; each
-     * dump is followed by {@code end}.
+     * {@code groups}, {@code networks} and {@code certificates} one group of paths separated by tabs,
+     * on each line; each dump is followed by {@code end}.
      */
     private static int readers(BufferedReader in, PrintStream out, PrintStream errors, String command) {
         try {
@@ -192,8 +196,8 @@ public final class Testkit {
                 }
                 List<String> lines = new ArrayList<>();
                 List<Path> paths = new ArrayList<>();
-                String[] words = List.of("groups", "networks", "composed").contains(command) ? line.split("\t")
-                        : new String[] {line};
+                String[] words = List.of("groups", "networks", "composed", "certificates").contains(command)
+                        ? line.split("\t") : new String[] {line};
                 boolean composed = command.equals("composed");
                 for (int i = composed ? 1 : 0; i < words.length; i++) {
                     paths.add(Path.of(words[i]));
@@ -201,6 +205,7 @@ public final class Testkit {
                 switch (command) {
                     case "readers" -> ReaderDump.dump(paths.get(0), lines);
                     case "groups" -> ReaderDump.group(paths, lines);
+                    case "certificates" -> CertificateDump.dump(paths, lines);
                     case "components" -> ComponentDump.dump(paths.get(0), lines);
                     case "composed" -> ComposedDump.dump(paths, parse(words[0], Integer.MAX_VALUE, "a limit"), lines);
                     default -> ComponentDump.network(paths, lines);
