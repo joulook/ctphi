@@ -164,7 +164,7 @@ project(':ctphi-syntax') {
 project(':ctphi-core') {
     apply plugin: 'java-test-fixtures'
 }
-['ctphi-syntax', 'ctphi-cli'].each { String name ->
+['ctphi-syntax', 'ctphi-replay', 'ctphi-cli'].each { String name ->
     project(":${name}") {
         dependencies {
             testImplementation testFixtures(project(':ctphi-core'))
