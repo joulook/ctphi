@@ -40,9 +40,10 @@ only. The build uses only Gradle's core plugins.
   report models), and the differential tests of the graph algorithms, of the readers of `.ctm`,
   `.ctp` and `.tg` files, of the composed graphs of networks, and of the files that `ctphi compose`
   writes from them, byte for byte. They compare the Java code with
-  second implementations written in Python from the same rules. The tests that need the
-  Java adapter, the random reports and the differential tests, run only under `diffTest`; run
-  directly with `python3 -m unittest`, they are skipped.
+  second implementations written in Python from the same rules. It also runs the tests of a Python
+  reference for the distance of two events, which is not compared with the Java code yet. The tests
+  that need the Java adapter, the random reports and the differential tests, run only under
+  `diffTest`; run directly with `python3 -m unittest`, they are skipped.
 - Seven tests of `ctphi-cli` take away a permission from a temporary directory or file and are
   skipped, through a JUnit assumption, when the file system lets the user act anyway, as it does
   for root: `CommandStartTest.uninspectableInputIsNoFailureAtTheStart`,
