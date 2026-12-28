@@ -37,9 +37,9 @@ only. The build uses only Gradle's core plugins.
   The full output is kept in `build/tmp/diffTest/`; only its end is shown.
 - What `diffTest` adds to `check`: the checks of the report schema in `oracles/` (the golden
   reports and their rejected variants, and reports that the Java writers produce from random
-  report models), and the differential tests of the graph algorithms and of the readers of `.ctm`,
-  `.ctp` and `.tg` files, which compare the Java readers with second readers written in Python from the
-  same rules. The tests that need the
+  report models), and the differential tests of the graph algorithms, of the readers of `.ctm`,
+  `.ctp` and `.tg` files and of the composed graphs of networks, which compare the Java code with
+  second implementations written in Python from the same rules. The tests that need the
   Java adapter, the random reports and the differential tests, run only under `diffTest`; run
   directly with `python3 -m unittest`, they are skipped.
 - Five tests of `ctphi-cli` take away a permission from a temporary directory or file and are
@@ -100,14 +100,15 @@ The build needs nothing beyond the Gradle distribution and the JUnit artifacts.
 
 ## Layout
 
-The modules are in place, but apart from `ctphi-cli` they are still empty; the table gives the role
-of each. Each `ctphi-<name>` directory is a Java module named `io.github.joulook.ctphi.<name>`.
+The modules `ctphi-core`, `ctphi-syntax`, `ctphi-graph`, `ctphi-frontend` and `ctphi-cli` contain
+code; the other modules are still empty. The table gives the role of each. Each `ctphi-<name>`
+directory is a Java module named `io.github.joulook.ctphi.<name>`.
 
 | Directory | Role |
 |---|---|
 | `ctphi-core` | exact arithmetic, model types, the declarations of model files, the syntax tree of properties, graph storage, diagnostics, resource budgets |
 | `ctphi-syntax` | readers and static checks for `.ctm`, `.ctp` and `.tg` files |
-| `ctphi-frontend` | the discrete timed graph of a network; the writer of composed models |
+| `ctphi-frontend` | the composed graph of a network of timed automata; later also the writer of composed models |
 | `ctphi-compile` | the property compiler |
 | `ctphi-graph` | reachability, strongly connected components, divergence |
 | `ctphi-obs`, `ctphi-lbl` | the observer and labeling back ends |

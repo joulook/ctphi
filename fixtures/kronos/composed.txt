@@ -1,0 +1,22 @@
+group Delay Constraint states 325 edges 415
+group Delay Constraint (another copy) states 325 edges 415
+group Delay Constraint (copy) states 62 edges 64
+group ECU states 262 edges 487
+group From Uppaal states 4412 edges 5881
+group METRO states 31 edges 31
+group Order Constraint states 4248 edges 5812
+group PC/Delay Constraint states 325 edges 415
+group PC/Delay Constraint (Abstract) states 62 edges 64
+group PC/From Uppaal states 4412 edges 5881
+group PC/METRO states 31 edges 31
+group PC/METRO1 states 26 edges 26
+group PC/METRO2 states 47 edges 55
+group PC/Order Constraint states 4248 edges 5812
+group PC/Order Constraint (Abstract) states 877 edges 1030
+group PC/Reaction Constraint states 791 edges 1619
+group PC/Reaction Constraint (copy) states 615 edges 1397
+group PC/Strong Delay Constraint states 4248 edges 5812
+group PC/Strong Delay Constraint (Abstract) states 95 edges 109
+group Strong Delay Constraint states 4248 edges 5812
+group Strong Delay Constraint (without Jitter) states 204 edges 284
+group Very Simple Strong Delay states 877 edges 1030

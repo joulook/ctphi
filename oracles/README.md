@@ -40,7 +40,12 @@ Layout:
   shares no code with `input_reader.py`. It is a second reading of the same rules, not a check of how
   Kronos itself reads
   such files. Both readers are also compared on the models in `fixtures/kronos`. `random_tg.py` draws
-  component files, and groups of them, from fixed seeds.
+  component files, and groups of them, from fixed seeds. `composed.py` builds the composed graph of a
+  network that one of these readers has read, into the dump of the adapter's `composed` command, with
+  other algorithms than ctphi: it searches depth-first over tuples of names, tries every pair of edges
+  and numbers the finished graph afterwards. `tick_simulator.py` checks the largest clock values of such
+  a graph by a search in which the clocks count without end. `random_networks.py` draws small networks,
+  as model files and as groups of component files, from fixed seeds.
 - `schema/`: the checker of the report schema, written from
   [docs/schema/ctphi-report-1.md](../docs/schema/ctphi-report-1.md), whose identifier table it
   reads. It checks both forms of a report and that they carry the same content.
@@ -52,7 +57,13 @@ Layout:
   checks 1000 reports that the adapter builds from random valid report models and writes in both
   forms. `test_input_reader_differential.py` and `test_tg_reader_differential.py` check the two readers
   on inputs whose results were worked out by hand, check that the random inputs reach every
-  diagnostic code and, for networks in model files, every use of a reserved word and every form of a
-  guard, and compare the dumps with those of the Java readers. For component files that is
+  diagnostic code and, for networks in model files, every use of a reserved word and every
+  comparison of a guard, and compare the dumps with those of the Java readers. For component files that is
   600 random files, 300 random groups of one to four files, and the inputs worked out by hand; not
   compared are the messages, the order in which diagnostics are found, and the use of memory.
+  `test_composed_differential.py` checks the reference of composed graphs on graphs worked out by hand
+  and with the search without largest clock values, up to a distance from the start; checks that the
+  random networks show every situation of a list; and compares the graphs of ctphi with those of the
+  reference, state by state and edge by edge, on the same graphs, the models in `fixtures/kronos`,
+  600 random model files and 200 random groups of component files. The reference and ctphi
+  follow the same text of the rules, so this does not detect a rule that was misread for both.

@@ -15,12 +15,11 @@
  */
 
 /**
- * The front end: builds the discrete timed graph of a network of timed automata, keeps the
- * provenance of each of its edges, and writes composed models.
+ * The front end: builds the composed graph of a network of timed automata and keeps, for each of its
+ * edges, the edges of the network that it comes from.
  */
 module io.github.joulook.ctphi.frontend {
-    requires io.github.joulook.ctphi.core;
+    requires transitive io.github.joulook.ctphi.core;
 
-    // The package io.github.joulook.ctphi.frontend.api is exported once it contains types;
-    // internal packages are never exported.
+    exports io.github.joulook.ctphi.frontend.api;
 }

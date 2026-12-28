@@ -79,6 +79,10 @@ import java.util.List;
  * writes the dump of the files and of their network, as {@link ComponentDump#network} describes, each
  * group followed by a line {@code end}.
  *
+ * <p>{@code composed}: reads on each line a limit for the number of states and the paths of one network, separated
+ * by tabs: one {@code .ctm} file, or the {@code .tg} files of a group; and writes the dump of the composed graph
+ * of each network, as {@link ComposedDump} describes, each line's dumps followed by a line {@code end}.
+ *
  * <p>A number is written in ASCII decimal digits without a sign or leading zeros. Input that is not
  * of this form, such as a malformed number, a second {@code label} line for one state or a line
  * outside a block, is refused with one line on standard error and exit status 1; a wrong command
@@ -87,7 +91,7 @@ import java.util.List;
 public final class Testkit {
 
     private static final List<String> COMMANDS = List.of("graphs", "reports", "readers", "groups", "components",
-            "networks");
+            "networks", "composed");
 
     /** The largest number of states of one graph: the adapter is meant for small graphs. */
     private static final int MAX_STATES = 1_000_000;
@@ -176,14 +180,17 @@ public final class Testkit {
                 }
                 List<String> lines = new ArrayList<>();
                 List<Path> paths = new ArrayList<>();
-                for (String path : command.equals("groups") || command.equals("networks") ? line.split("\t")
-                        : new String[] {line}) {
-                    paths.add(Path.of(path));
+                String[] words = List.of("groups", "networks", "composed").contains(command) ? line.split("\t")
+                        : new String[] {line};
+                boolean composed = command.equals("composed");
+                for (int i = composed ? 1 : 0; i < words.length; i++) {
+                    paths.add(Path.of(words[i]));
                 }
                 switch (command) {
                     case "readers" -> ReaderDump.dump(paths.get(0), lines);
                     case "groups" -> ReaderDump.group(paths, lines);
                     case "components" -> ComponentDump.dump(paths.get(0), lines);
+                    case "composed" -> ComposedDump.dump(paths, parse(words[0], Integer.MAX_VALUE, "a limit"), lines);
                     default -> ComponentDump.network(paths, lines);
                 }
                 lines.forEach(out::println);

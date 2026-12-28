@@ -3,7 +3,8 @@
 ctphi bounds the resources of a run and the inputs it reads. This page lists the limits that a
 user should know about, with what happens when one is reached. They concern the commands that read
 model and property files; in this build those commands are not implemented yet (see the status in
-the [README](../README.md)), so the page describes how the reading of inputs behaves within them.
+the [README](../README.md)), so the page describes how the reading of inputs and the composition
+of networks behave within them.
 
 ## Memory: leave room between `--max-memory` and the Java heap
 
@@ -28,9 +29,55 @@ only for the array itself. An input that makes very large arrays, for example a 
 more than a hundred thousand edges, can therefore keep noticeably more heap than ctphi accounts:
 about 1.8 times as much in the worst case measured, where the heap ran out well before the limit
 was reached, and about 2 times on heaps too large for compressed references. For such inputs, give
-the heap about twice the memory limit, or choose another collector, for example with
+the heap about twice the memory limit, and clearly more than twice on heaps too large for compressed
+references, or choose another collector, for example with
 `JAVA_OPTS="-XX:+UseParallelGC -Xmx4g"`; under the parallel collector the measured runs of that
 case ended at the limit. As above, no margin is guaranteed.
+
+When ctphi composes the graph of a network, the memory limit applies to the largest amount accounted
+for at any moment of the composition, not to the size of the finished graph. This peak includes the
+tables that ctphi makes of the network itself. The result of a composition is the finished graph with the
+tables that say where its states and edges come from. On graphs much larger than their network, the peak
+was up to about 2.6 times the accounted size of the result in the cases measured. If the network is large
+and its graph small, it can be any multiple of that size.
+
+The advice above holds for compositions too: for a network whose graph has more than about 30,000
+edges, or fewer if its states have long labels, give the heap about twice the memory limit, and clearly
+more than twice on heaps too large for compressed references, or choose another collector. The arrays
+that collect the edges double their length whenever they are full. With heap regions of 1 MiB, the
+smallest that G1 uses, they are very large from the 32,769th edge on. While they grow, the old and the
+new arrays exist together, and when the graph is finished, its own arrays usually exist beside them.
+
+The heap that a composition needs at its peak was not measured. What was measured is the heap that the
+result keeps after a garbage collection: under G1 about 1.6 times its accounted size in the worst case,
+and about 1.9 times for the graph without the other tables; under the parallel collector never noticeably
+more than the accounted size. Do not take these numbers as the factor for the heap of a composition; the
+advice above asks for more on purpose.
+
+## States of a composed graph
+
+Every state of a composed graph counts towards `--max-states` as soon as it is found, so the limit also
+ends the composition of a graph that would be far larger. A small network can have such a graph: the
+states combine the locations of all automata with the values of all clocks, and each clock counts up to
+one more than the largest constant compared with it. One clock compared with 10,000,000 already gives
+more than ten million states.
+
+## Time of a composition
+
+The time of a composition does not depend on the size of the graph alone. The work can grow with the
+product of the number of steps offered and the size of the guards, even if the graph has only one or two
+states. In the slowest case measured, one automaton has N edges that send on a channel, and another
+automaton has one edge that receives on it, with a guard of N comparisons. The graph has two states. On
+the machine used for the measurement, its composition took 42 seconds for N = 40,000, and 168 seconds for
+N = 80,000, a model file of 2.2 MB.
+
+A time limit (`--timeout`) or an interrupt stops such a composition. `--max-states` does not, since
+there are hardly any states to count.
+
+On very large graphs, a time limit or an interrupt can take effect a few seconds late: ctphi does not
+check for them while it enlarges a very large array or while the garbage collector halts the program. The
+longest time between two checks was about 1 second for a graph with 33 million edges, and 2.2 seconds for
+one with 96 million.
 
 ## Length of an input argument
 
