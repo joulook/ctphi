@@ -15,7 +15,7 @@
  */
 
 /**
- * A network compiled into tables of numbers, and the storage in blocks of bounded size that the tables
- * use.
+ * The construction of the composed graph of a network: the network compiled into tables of numbers,
+ * the search, and the storage in blocks of bounded size that both use.
  */
 package io.github.joulook.ctphi.frontend.internal;

@@ -28,8 +28,9 @@ import org.junit.jupiter.api.function.Executable;
 /**
  * Tests the largest length of an array, 2<sup>31</sup> - 9, and two of the places that apply it.
  *
- * <p>{@link RowTable} applies it to the numbers of its rows and of their elements, which is not tested: it
- * takes these numbers from what is stored, so a test would have to store more than two thousand million
+ * <p>Three other places call the same method and are not tested: the number of origins and the size of
+ * a label in {@link Composition}, and the numbers of rows and of their elements in {@link RowTable}. They
+ * take these numbers from what is stored, so a test would have to store more than two thousand million
  * numbers.
  */
 class LengthsTest {
