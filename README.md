@@ -3,22 +3,20 @@
 ctphi is a model checker for colored timed properties of discrete timed graphs and of networks of
 timed automata. It is written in Java 17 and has no runtime dependencies.
 
-> **Status: early development.** This version provides the project structure, the command-line
-> frame, and the first library parts: exact integers with infinities, discrete timed graphs, and
-> their divergence. The library also reads model (`.ctm`, see
-> [docs/MODEL-FILES.md](docs/MODEL-FILES.md)), component (`.tg`, see
-> [docs/KRONOS-INPUT.md](docs/KRONOS-INPUT.md)) and property (`.ctp`) files and applies their static
-> checks, and builds the composed graph of a network of timed automata; the commands that use these
-> parts are not yet available. The commands
-> `check`, `compose` and `replay` are recognised but not implemented yet; they exit with code 6
-> and the message "not implemented in this build".
+> **Status: early development.** `ctphi compose` works: it writes the composed graph of a network
+> of timed automata as a model file, see [docs/COMPOSING.md](docs/COMPOSING.md). The commands `check`
+> and `replay` are recognised but not implemented yet; they exit with code 6 and the message "not
+> implemented in this build".
+
+A network is given as a model file (`.ctm`, see [docs/MODEL-FILES.md](docs/MODEL-FILES.md)) or as
+component files (`.tg`, see [docs/KRONOS-INPUT.md](docs/KRONOS-INPUT.md)).
 
 ## Example
 
 ```
 $ ./gradlew installDist
-$ build/install/ctphi/bin/ctphi --version
-ctphi 0.1.0-SNAPSHOT
+$ build/install/ctphi/bin/ctphi compose fixtures/networks/cycle.ctm --output cycle-graph.ctm
+ctphi: wrote 'cycle-graph.ctm': network 'Cycle' composed, 14 states, 14 edges, constraints closed
 $ build/install/ctphi/bin/ctphi --help
 ```
 

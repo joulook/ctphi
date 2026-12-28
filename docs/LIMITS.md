@@ -1,10 +1,10 @@
 # Limits of a run
 
 ctphi bounds the resources of a run and the inputs it reads. This page lists the limits that a
-user should know about, with what happens when one is reached. They concern the commands that read
-model and property files; in this build those commands are not implemented yet (see the status in
-the [README](../README.md)), so the page describes how the reading of inputs and the composition
-of networks behave within them.
+user should know about, with what happens when one is reached. They concern every command that reads
+model files. In this build that is `compose`; `check` and `replay` are not implemented yet (see the
+status in the [README](../README.md)). A limit on states, memory or time applies only if it is given:
+there is no default.
 
 ## Memory: leave room between `--max-memory` and the Java heap
 
@@ -14,12 +14,13 @@ particular the work space of the garbage collector. The Java heap must therefore
 the limit, with room to spare. Set the heap through `JAVA_OPTS`, for example:
 
 ```
-JAVA_OPTS=-Xmx4g ctphi check model.ctm properties.ctp --max-memory 3G --output report.json
+JAVA_OPTS=-Xmx4g ctphi compose network.ctm --max-memory 3G --output graph.ctm
 ```
 
-When the limit is reached, the run ends with exit code 3 and a report. With a limit close to the
-heap size, this is not guaranteed under every garbage collector: the heap may run out first; the
-run then ends abnormally, usually with an internal error (exit code 6), and no report is
+When the limit is reached, the run ends with exit code 3, or with the code of an error found in an
+input before, and, for `check` and `replay`, a report; `compose` then writes no model file. With a
+limit close to the heap size, this is not guaranteed under every garbage collector: the heap may
+run out first; the run then ends abnormally, usually with an internal error (exit code 6), and no report is
 guaranteed. No fixed margin is promised: more room between the limit and the heap size reduces
 this risk but does not exclude it.
 
@@ -54,6 +55,20 @@ and about 1.9 times for the graph without the other tables; under the parallel c
 more than the accounted size. Do not take these numbers as the factor for the heap of a composition; the
 advice above asks for more on purpose.
 
+## Reading a composed graph back
+
+A file that `ctphi compose` wrote under a memory limit may need a limit several times as large to be read. In
+the cases measured, the peak of the accounted memory while reading was up to about 6 times the accounted
+size of the result of the composition for large graphs; small files can need a little more. For a graph with a
+million states and as many edges, the peak was 235 MB for reading and 74 MB for composing and writing. For ten
+million states and edges it was 2.6 GB and 0.92 GB, and the file has 696 MB.
+
+## Size of the written file
+
+The memory limit does not bound the size of the file that `ctphi compose` writes, since the names of locations and
+clocks are written again for every state. In one case measured, with names of 1,000 characters and a clock compared
+with 100,000, the accounted size of the result was 4.4 MB and the file had 206 MB.
+
 ## States of a composed graph
 
 Every state of a composed graph counts towards `--max-states` as soon as it is found, so the limit also
@@ -71,13 +86,12 @@ automaton has one edge that receives on it, with a guard of N comparisons. The g
 the machine used for the measurement, its composition took 42 seconds for N = 40,000, and 168 seconds for
 N = 80,000, a model file of 2.2 MB.
 
-A time limit (`--timeout`) or an interrupt stops such a composition. `--max-states` does not, since
-there are hardly any states to count.
+A time limit (`--timeout`) stops such a composition. `--max-states` does not, since there are hardly any
+states to count.
 
-On very large graphs, a time limit or an interrupt can take effect a few seconds late: ctphi does not
-check for them while it enlarges a very large array or while the garbage collector halts the program. The
-longest time between two checks was about 1 second for a graph with 33 million edges, and 2.2 seconds for
-one with 96 million.
+On very large graphs, a time limit can take effect a few seconds late: ctphi does not check for it while it
+enlarges a very large array or while the garbage collector halts the program. The longest time between two
+checks was about 1 second for a graph with 33 million edges, and 2.2 seconds for one with 96 million.
 
 ## Length of an input argument
 
@@ -88,7 +102,7 @@ refused even if it names a readable file, for example through redundant separato
 `dir////model.ctm`.
 
 Such an argument gives the error `E-IO-READ` with the message
-`cannot read the file: not a valid path`, and the whole argument as the diagnostic's file. The
+`cannot read the file: not a valid path`, and the whole argument as the diagnostic's file. A
 report lists that input without a digest; the other inputs are still read; the inputs are
 rejected and the run ends with exit code 4, unless a failure with a higher exit code also occurs.
 

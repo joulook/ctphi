@@ -12,9 +12,9 @@ An `rdtg` is refused with `E-FEATURE-UNAVAILABLE` at its first word. Its body is
 brace, and the declarations after it are read.
 
 The same kind of network can be given as component files of Kronos, see
-[KRONOS-INPUT.md](KRONOS-INPUT.md); the last section lists the differences. The library reads graphs and
-networks; the commands that will use them are not implemented yet (see the status in the
-[README](../README.md)).
+[KRONOS-INPUT.md](KRONOS-INPUT.md); the last section lists the differences. `ctphi compose` turns a network
+into a graph and writes it as a `dtg`, see [COMPOSING.md](COMPOSING.md). The command that will check
+properties is not implemented yet (see the status in the [README](../README.md)).
 
 ## Graphs
 
@@ -117,6 +117,11 @@ event may have the same name. There are two restrictions:
   have a location `Idle`. Rename one of them, for example to `IdleGate`.
 
 The name of the network differs from the names of all other declarations of the run, of any kind.
+
+The order in which events and clocks are declared has no meaning. In the graph that `ctphi compose` writes,
+the propositions and clocks of a network may stand in another order: the events and the clocks in the
+order in which the automata first use them, with those that no automaton uses at the end, and the locations
+in the order of their declaration.
 
 ## What is refused, and what to write instead
 

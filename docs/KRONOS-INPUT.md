@@ -3,8 +3,9 @@
 ctphi reads networks of timed automata from component files in a subset of the input language of
 Kronos, as its paper describes it: S. Yovine, "Kronos: a verification tool for real-time systems",
 International Journal on Software Tools for Technology Transfer 1 (1997), pages 123 to 133. This page
-gives the subset, what is refused, and the diagnostics. The library reads these files; the commands
-that will use them are not implemented yet (see the status in the [README](../README.md)).
+gives the subset, what is refused, and the diagnostics. `ctphi compose` builds the graph of such a
+network and writes it as a model file, see [COMPOSING.md](COMPOSING.md). The command that will check
+properties is not implemented yet (see the status in the [README](../README.md)).
 
 ## One file, one automaton
 
