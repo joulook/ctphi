@@ -1,0 +1,11 @@
+// A network of one automaton with one source and no target.
+network N {
+  events a, b;
+  clocks x;
+  automaton A {
+    location l0 inv x <= 1;
+    location l1;
+    init l0;
+    edge l0 -> l1 guard x == 1 emit {a};
+  }
+}

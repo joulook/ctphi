@@ -91,6 +91,9 @@ Layout:
   2,000 random certificates, of which every second was changed in one place, and on malformed files. One file
   of `fixtures/certificates` has too many steps for the reference. For a rejected certificate, a condition
   misread for both would be found only by the outcomes worked out by hand.
+  `test_replay_command.py` runs `ctphi replay` through the adapter's `replay` command on the runs listed in
+  `fixtures/replay/runs.txt`, in both report formats, reads each report with the schema checker, and compares
+  exit codes, diagnostics and outcomes with the list, which was worked out by hand.
   The four modules `test_distance_*.py` check the reference for distances alone; it is not compared
   with ctphi yet, so they do not need the adapter. `test_distance_solver.py` compares the solver with a
   search over all configurations up to a sufficient height, on 500 random systems.
