@@ -147,8 +147,10 @@ rejected input, exit code 4 (section 6). Every cause of exit code 4 is written a
 diagnostic, so that the exit code follows from the report: an input that cannot be read
 (`E-IO-READ`); a `--check` id that names no check (`E-CHECK-UNKNOWN`); a syntax or static error; a
 formula outside the supported fragments; under `--warnings-as-errors`, each warning, which is then
-written with the severity `error`; and, for `replay`, a certificate whose recorded digests do not
-match its inputs.
+written with the severity `error`; and, for `replay`, a given certificate, selected or not, that is
+malformed, whose recorded digests do not match its inputs, or that names no check of the property
+file; no given certificate for a selected check; and certificates to replay for checks on different
+models.
 
 ### Model
 
@@ -223,7 +225,10 @@ it is not, the verdict is UNKNOWN and the reasons include the failed events. On 
 
 `file` (the path of a `.ctc` input, as given on the command line), `sha256` (that input's
 digest), `check` (the check id the certificate records), `job`, `outcome`; `file`, `check` and
-`job` are non-empty strings. Then:
+`job` are non-empty strings. `job` is what the certificate states about its origin; it is given for
+information and compared with nothing. The digests of the model and property files that a certificate
+records are not repeated here: they are those of `inputs`, because a certificate that records others
+is an input error, and the report then has no record. Then:
 
 - `"outcome": "CONFIRMED"`: no further member;
 - `"outcome": "REJECTED"`: `reason`, a string;
@@ -376,7 +381,9 @@ For a `replay` report, once `inputsAccepted` is `true`, the records are the give
 whose recorded check is selected, each once, in command-line order: each record names a `.ctc`
 input with that input's digest, and a later record names a later input. Several certificates of one
 check give several records with that check id. A selected check with no certificate is not
-mentioned.
+mentioned, and neither is a given certificate whose check is not selected, except among the inputs.
+There is at least one record: a run in which no given certificate is for a selected check has an
+input error (section 3, Diagnostics).
 
 ## 6. Exit codes and status fields
 
@@ -395,10 +402,10 @@ alone:
 | 4 | an error diagnostic whose code is not `E-FEATURE-UNAVAILABLE`: a rejected input (the report then has `inputsAccepted: false`) |
 | 6 | an error diagnostic with the code `E-FEATURE-UNAVAILABLE`: a model kind or feature that this build does not implement (likewise) |
 
-Every cause of exit code 4, including a warning under `--warnings-as-errors` and a replayed
-certificate whose recorded digests do not match its inputs, is written as an error diagnostic
-(section 3, Diagnostics), so that the code follows from the report. Exit code 5 (usage) and exit
-code 6 for an internal error or an output failure come with no report.
+Every cause of exit code 4 is written as an error diagnostic, so that the code follows from the
+report. Section 3, Diagnostics, lists the causes, among them a warning under `--warnings-as-errors`
+and, for `replay`, a given certificate that is malformed or does not match its inputs. Exit code 5
+(usage) and exit code 6 for an internal error or an output failure come with no report.
 
 ## 7. Identifiers
 
@@ -482,7 +489,7 @@ reports that the Java writers produce from randomly generated valid report model
 | P3 | the inputs are those of the command, in order, and each path is not empty; the paths of all inputs are distinct; `sha256` is 64 lower-case hex digits or `null`; accepted inputs have every `sha256` and no error diagnostic; inputs that are not accepted have an error diagnostic or a `stop`; the model object has every member; a `null` model has only not-evaluated records or unstarted certificates, and with accepted inputs a `stop`; no model and no record while `inputsAccepted` is false | `check-interrupted-at-entry`, `check-unreadable-model`, `check-interrupted-while-reading`, `check-time-limit-while-reading`, `check-escaped-text` | the string `"null"` for a hash or model; a fabricated model object added to a report whose inputs were not accepted; a model while `inputsAccepted` is false; an error diagnostic or a `null` hash with accepted inputs; no input, or an empty path; inputs of the wrong kinds or order for the command, including a `check` header changed to `replay`; two certificate inputs with one path; two model inputs with one path |
 | P4 | `check` record ids equal the selection when `inputsAccepted` is true, and there are no records otherwise | `check-unknown-check-id`, `check-no-checks-selected`, every `check` fixture | a record dropped, repeated or reordered; records although `inputsAccepted` is false |
 | P5 | both forms are read into one canonical content and compared | every fixture pair; the generated reports | a text whose content differs from its JSON |
-| P6 | a `replay` report has `certificates` and no `checks`; outcomes are CONFIRMED, REJECTED with a reason, or operational; no HOLDS, FAILS or UNKNOWN as a status, outcome or verdict line (file names and other strings may contain these words); coverage is the given certificate list; each record names a later `.ctc` input than the record before it, with its digest, and a non-empty file, check and job | `replay-all-confirmed`, `replay-one-rejected`, `replay-unselected-check-not-mentioned`, `replay-interrupted-before-acceptance`, `replay-states-limit-between-replays`, `replay-limit-in-model` | a `checks` member; a HOLDS or FAILS outcome or verdict line; a replay that starts after a stopped one; a record naming no input, or with another digest; two records with one file name exchanged; an empty file, check or job |
+| P6 | a `replay` report has `certificates` and no `checks`; outcomes are CONFIRMED, REJECTED with a reason, or operational; no HOLDS, FAILS or UNKNOWN as a status, outcome or verdict line (file names and other strings may contain these words); coverage is the given certificate list; accepted inputs have at least one record; each record names a later `.ctc` input than the record before it, with its digest, and a non-empty file, check and job | `replay-all-confirmed`, `replay-one-rejected`, `replay-unselected-check-not-mentioned`, `replay-interrupted-before-acceptance`, `replay-states-limit-between-replays`, `replay-limit-in-model` | a `checks` member; a HOLDS or FAILS outcome or verdict line; a replay that starts after a stopped one; accepted inputs without a record; a record naming no input, or with another digest; two records with one file name exchanged; an empty file, check or job |
 | P7 | completed records state semantics, a basis of basis identifiers, empty only for an UNKNOWN without clauses, `decided-for-all-unknown-values` exactly on a decided record with a clause of value ? or a failed precheck, `pending` as defined, caveats of caveat identifiers, `certified` as defined, `checker` with each certificate; the mandatory caveats and the basis on an invalid initial state; identifiers are allowed in their place; the basis, the dense basis, each clause's evidence and the caveat identifiers have no repeats; compiled jobs, the jobs of clauses and prechecks, and the events of a caveat have no repeats; the caveat `distinct-event-timestamps-required` exactly with prechecks, listing their events; no dense HOLDS and no `dense-closed-network-exact` with prechecks; the reasons of an UNKNOWN are every contributing reason, budget first, each with exactly its clauses, pairs or failed events | `check-record-variants`, `check-fails-only`, `check-fails-and-unknown`, `check-network-invalid-init`, `check-pattern-caveat`, `check-distinct-timestamps-unknown`, `check-failed-precheck-decided`, `check-decided-with-no-obtained-value`, `check-unknown-for-two-reasons` | an unknown or misplaced identifier; a missing pending mark; a FAILS whose `certified` disagrees with its clauses; a missing mandatory caveat; a precheck caveat without prechecks, or prechecks without it, or with other or reordered events; a precheck on a clause's job or on no compiled job, or with a third value; a reason dropped, reordered or naming other clauses, pairs or events; a reason on a decided verdict; a decided record made UNKNOWN without reasons; a repeated identifier, caveat, caveat event or job; a dense HOLDS or `dense-closed-network-exact` on a check with prechecks; an empty basis on a decided record; `decided-for-all-unknown-values` missing from a decided record with a clause of value ? or a failed precheck, or listed on any other record |
 | Exit codes | `exit` is the largest applicable code of section 6, computed from the report | every fixture | a changed exit code; 6 for a rejected input without `E-FEATURE-UNAVAILABLE`, 4 for one with it; 3 with neither a LIMIT record nor a LIMIT `stop` |
 | Encoding | printable ASCII only; every string literal valid with the escapes of section 3, read in every spelling RFC 8259 allows | `check-escaped-text` | a raw non-ASCII byte or control character |
@@ -503,3 +510,5 @@ can have written a report that a restriction refuses. The restrictions made so f
   automaton, check, clock, channel, event, label, proposition, location, state or label element, or a
   `--check` id) has at most 32 code points; a longer name is written as its first 32 code points
   followed by `...` (section 3, Diagnostics). Earlier drafts quoted names whole.
+- A `replay` report with accepted inputs has at least one record (section 5). Earlier drafts allowed
+  none.

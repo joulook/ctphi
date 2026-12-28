@@ -304,11 +304,11 @@ public final class RunContext {
     /**
      * Accepts the inputs of a {@code replay} run, with the selected certificates.
      *
-     * @param selected the certificates to replay, in command-line order
+     * @param selected the certificates to replay, in command-line order, at least one
      * @throws NullPointerException if {@code selected} or an element is null
      * @throws IllegalStateException if this is not a {@code replay} run, the inputs were already
-     *     accepted or rejected, an error diagnostic was recorded, or an input was not read
-     *     completely
+     *     accepted or rejected, an error diagnostic was recorded, an input was not read completely, or
+     *     {@code selected} is empty: a run without a certificate to replay rejects its inputs
      * @throws LimitExceeded if the memory limit would be exceeded, or the time limit is reached
      * @throws Interrupted if the run is interrupted
      */
@@ -316,6 +316,9 @@ public final class RunContext {
         List<CertificateRef> copy = Args.copy(selected, "selected");
         requireKind(Report.Kind.REPLAY);
         requireAcceptable();
+        if (copy.isEmpty()) {
+            throw new IllegalStateException("a replay run has at least one certificate to replay");
+        }
         diagnostics.countAndSort(budget);
         Budget.Meter meter = budget.meter();
         long bytes = 0;

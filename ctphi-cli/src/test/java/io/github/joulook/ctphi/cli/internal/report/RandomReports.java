@@ -151,7 +151,8 @@ public final class RandomReports {
             stop = stop();
         }
         boolean tg = modelKind == InputKind.TG;
-        int count = random.nextInt(6);
+        // Accepted inputs of a replay have at least one certificate to replay.
+        int count = kind == Report.Kind.REPLAY ? 1 + random.nextInt(5) : random.nextInt(6);
         int stopAt = stop == null ? count : model == null ? 0 : random.nextInt(count + 1);
         RunStop inside = null;
         if (stop != null && model != null && stopAt < count && globalStart(stop) && random.nextBoolean()) {
@@ -186,7 +187,7 @@ public final class RandomReports {
                 }
                 inputs.add(new InputFile(certificate.file(), InputKind.CTC, certificate.sha256()));
             }
-            if (certificates.isEmpty() || random.nextInt(4) == 0) {
+            if (random.nextInt(4) == 0) {
                 inputs.add(new InputFile("u" + unselected + ":" + text(), InputKind.CTC, digest()));
             }
         }
