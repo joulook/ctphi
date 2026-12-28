@@ -36,6 +36,13 @@ record certificates/target-never-comes/example.ctc CONFIRMED
 record certificates/target-never-comes/loop-open.ctc REJECTED the loop does not end where it starts
 record certificates/target-never-comes/large-exponent.ctc CONFIRMED
 
+# The example of docs/REPLAYING.md.
+run example-of-the-documentation
+args replay/server/server.ctm replay/server/server.ctp replay/server/fast.ctc replay/server/in-time.ctc
+exit 1
+record replay/server/fast.ctc CONFIRMED
+record replay/server/in-time.ctc REJECTED the time from the trigger position to the decided position does not violate the bounds
+
 # A certificate whose check is not selected is read and compared, but has no record and no diagnostic.
 run one-check-selected
 args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5-duration.ctc replay/one-graph/within7.ctc --check within7

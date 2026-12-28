@@ -9,7 +9,8 @@ This page defines the file format `ctphi-certificate-1` (files named `*.ctc`), t
 everything that the checker checks. Certificates exist for graphs (`dtg` declarations) and for checks
 whose formula is one event distance `sd` or one raw clause `clauseI`, `clauseR` or `clauseS`.
 
-In this build no command of ctphi reads or writes certificates; the checker exists as a library.
+The command [`ctphi replay`](../REPLAYING.md) reads certificates and replays them. In this build no command
+writes them.
 
 ## An example
 

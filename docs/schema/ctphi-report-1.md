@@ -1,7 +1,7 @@
 # Report schema `ctphi-report-1`
 
-This document defines the reports that `ctphi check` and `ctphi replay` write, in their text form
-(`--format text`, the default) and their JSON form (`--format json`). Both forms carry the same
+This document defines the reports that `ctphi check` and [`ctphi replay`](../REPLAYING.md) write, in
+their text form (`--format text`, the default) and their JSON form (`--format json`). Both forms carry the same
 content. The schema checker in `oracles/schema/` implements the rules below, independently of the
 Java writers, and the golden reports in `fixtures/reports/` are checked by it.
 

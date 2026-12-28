@@ -170,6 +170,28 @@ class ReplayRunsTest {
         assertEquals(ReplayRuns.run(without), ReplayRuns.run(run.paths()));
     }
 
+    /** The page on the command shows the files of its example and their report, but for the version of the build. */
+    @Test
+    void theExampleOfTheDocumentation() throws IOException {
+        Path example = REPLAY.resolve("server");
+        String page = Files.readString(FIXTURES.resolveSibling("docs").resolve("REPLAYING.md"));
+        assertTrue(page.contains("```\n" + Files.readString(example.resolve("server.ctm")) + "```\n"));
+        assertTrue(page.contains("```\n" + Files.readString(example.resolve("server.ctp")) + "```\n"));
+        String certificate = Files.readString(example.resolve("fast.ctc"));
+        assertTrue(page.contains("```\n" + certificate.substring(certificate.indexOf("start ")) + "```\n"));
+
+        List<String> names = List.of("server.ctm", "server.ctp", "fast.ctc", "in-time.ctc");
+        String command = "$ ctphi replay " + String.join(" ", names) + "\n";
+        int start = page.indexOf(command) + command.length();
+        List<String> shown = new ArrayList<>(page.substring(start, page.indexOf("```", start)).lines().toList());
+        List<String> report = new ArrayList<>(ReplayRuns.run(names.stream()
+                .map(name -> example.resolve(name).toString()).toList()));
+        assertEquals("1", report.remove(0));
+        assertTrue(shown.remove(1).startsWith("tool:  "));
+        assertTrue(report.remove(1).startsWith("tool:  "));
+        assertEquals(shown, report.stream().map(line -> line.replace(example + "/", "")).toList());
+    }
+
     private static List<Path> files(Path directory, String ending) throws IOException {
         try (Stream<Path> files = Files.walk(directory)) {
             return files.filter(file -> file.toString().matches(".*\\." + ending)).sorted().toList();
