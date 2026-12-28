@@ -47,11 +47,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 
 /**
- * The read step of the running phase of {@code check}: it reads the model files and then the
- * property file, in command-line order, and checks them, recording each input's digest and every
- * diagnostic in the run context.
+ * The read step of the running phase of the commands that read properties: it reads the model files
+ * and then the property file, in command-line order, and checks them, recording each input's digest
+ * and every diagnostic in the run context. {@link #run} is the whole step, for a caller that needs
+ * its outcome only; {@link #inputs} and {@link #availability} are its two parts, for a caller that
+ * uses the inputs afterwards.
  *
  * <ol>
  *   <li>Each file is read to its end, with the static checks that need that file only. A file
@@ -75,16 +78,16 @@ import java.util.function.Consumer;
  * <p>Under {@code --warnings-as-errors} each warning is recorded with severity {@code error}; the
  * readers and the later steps classify it by its own severity, so it suppresses nothing.
  *
- * <p>The results of the readers are closed when the step returns or throws: no later step of this
- * build uses them. The sets by which the selection is made are accounted until the step returns;
- * the list of selected names it returns is accounted by its outcome, which the caller closes once
- * the inputs are accepted or rejected. The step does not reject or accept the inputs; its caller
- * does, from the outcome. A limit or an interrupt leaves the step with its exception after
- * everything it made was closed.
+ * <p>{@link #run} closes the results of the readers when it returns or throws; {@link #inputs}
+ * leaves them to its caller, in the {@link HeldResults} it is given. The sets by which the selection
+ * is made are accounted as long as these results; the list of selected names is accounted by what the
+ * step returns, which the caller closes. The step does not reject or accept the inputs; its caller
+ * does. A limit or an interrupt leaves {@link #run} with its exception after everything it made was
+ * closed.
  *
- * <p>Every result is closed, also when closing another one fails. Such a failure is an internal error
- * and leaves the step in place of the outcome, which the step then closes itself, or in place of a
- * limit or an interrupt; any other exception under way leaves the step instead.
+ * <p>{@link #run} closes every result, also when closing another one fails. Such a failure is an
+ * internal error and leaves the step in place of the outcome, which the step then closes itself, or in
+ * place of a limit or an interrupt; any other exception under way leaves the step instead.
  */
 final class ReadStep {
 
@@ -157,6 +160,108 @@ final class ReadStep {
         }
     }
 
+    /**
+     * The inputs that were read. The results themselves belong to the {@link HeldResults} that the step
+     * was given and are open as long as those are. The inputs own one thing, the list of the selected
+     * names, which is accounted as {@link Outcome} says; closing them closes that list only.
+     */
+    static final class Inputs implements Accounted {
+
+        private final ModelReading reading;
+        private final GrowingList<ModelFile> models;
+        /** The component files, or null if the model files are others. */
+        private final GrowingList<ComponentFile> components;
+        private final PropertyFile properties;
+        private final CrossFileResult crossFile;
+        private final List<String> selected;
+        private final Reservation storage;
+
+        private Inputs(ModelReading reading, GrowingList<ModelFile> models, GrowingList<ComponentFile> components,
+                PropertyFile properties, CrossFileResult crossFile, List<String> selected, Reservation storage) {
+            this.reading = reading;
+            this.models = models;
+            this.components = components;
+            this.properties = properties;
+            this.crossFile = crossFile;
+            this.selected = selected;
+            this.storage = storage;
+        }
+
+        /**
+         * Returns whether every model file and the property file were read and parsed to their end.
+         *
+         * @return whether they were
+         */
+        boolean complete() {
+            return crossFile != null;
+        }
+
+        /**
+         * Returns the digest of a model file.
+         *
+         * @param index the position of the file on the command line, from 0
+         * @return 64 lower-case hexadecimal digits
+         * @throws IllegalStateException if the inputs are not complete
+         */
+        String modelDigest(int index) {
+            if (!complete()) {
+                throw new IllegalStateException("not every input was read and parsed to its end");
+            }
+            return components == null ? models.get(index).sha256() : components.get(index).sha256();
+        }
+
+        /**
+         * Returns the property file.
+         *
+         * @return the property file, or null if it could not be read
+         */
+        PropertyFile properties() {
+            return properties;
+        }
+
+        /**
+         * Returns the result of the checks across all inputs.
+         *
+         * @return the result, or null if the inputs are not complete
+         */
+        CrossFileResult crossFile() {
+            return crossFile;
+        }
+
+        /**
+         * Returns the names of the selected checks, in property-file order.
+         *
+         * @return the names, unmodifiable; empty if the property file was not parsed to its end
+         */
+        List<String> selected() {
+            return selected;
+        }
+
+        /**
+         * Returns the reading, through which every diagnostic of the run's reading is published.
+         *
+         * @return the reading
+         */
+        ModelReading reading() {
+            return reading;
+        }
+
+        @Override
+        public long accountedBytes() {
+            return storage.accountedBytes();
+        }
+
+        @Override
+        public boolean isClosed() {
+            return storage.isClosed();
+        }
+
+        @Override
+        public void close() {
+            storage.close();
+        }
+    }
+
     private final RunContext context;
     private final DiagnosticSink publish;
     private final boolean warningsAsErrors;
@@ -191,6 +296,94 @@ final class ReadStep {
      */
     static Outcome run(RunContext context, DiagnosticSink publish, List<String> modelPaths, String propertyPath,
             String networkName, List<String> selection, boolean warningsAsErrors, int level) {
+        ReadStep step = new ReadStep(context, publish, warningsAsErrors);
+        boolean network = step.enter(modelPaths, propertyPath, networkName);
+        // The lists across files are accounted by capacity in one reservation, which is closed last.
+        HeldResults held = new HeldResults(context.budget());
+        Outcome outcome;
+        try {
+            outcome = step.outcome(step.read(modelPaths, propertyPath, network ? networkName : null, selection, held),
+                    level);
+        } catch (LimitExceeded | Interrupted e) {
+            HeldResults.rethrow(held.closeAll());
+            throw e;
+        } catch (RuntimeException | Error e) {
+            held.closeAll();
+            throw e;
+        }
+        Throwable failure = held.closeAll();
+        if (failure != null) {
+            // The caller will not get the outcome, so it is closed here.
+            HeldResults.close(outcome);
+            HeldResults.rethrow(failure);
+        }
+        return outcome;
+    }
+
+    /**
+     * Reads and checks the inputs for a caller that uses them afterwards: everything the step does but
+     * the judgement of availability, for which the caller calls {@link #availability}.
+     *
+     * @param context the run context, whose inputs begin with the model files and then the property
+     *     file, in this order; it records the digests
+     * @param publish where each diagnostic goes, with the severity it is published with:
+     *     {@code context::diagnostic}, or a sink that forwards to it
+     * @param modelPaths the model files, as given on the command line; borrowed, not copied, so
+     *     the caller must not change the list during the call
+     * @param propertyPath the property file, as given on the command line
+     * @param networkName the name of the network that component files form; not used for other models
+     * @param selection the check names given with {@code --check}, or null for every check
+     * @param warningsAsErrors whether warnings are recorded as errors
+     * @param held what holds the results that were read; the caller closes it, also when this method
+     *     throws
+     * @return the inputs, which the caller closes; they refer to the results in {@code held}
+     * @throws NullPointerException if {@code context}, {@code publish}, {@code modelPaths}, an
+     *     element of it, {@code propertyPath} or {@code networkName} is null
+     * @throws IllegalArgumentException if some of the model files are component files and others are
+     *     not, or {@code networkName} is not the name of a network; nothing is read then
+     * @throws LimitExceeded if a limit is reached, also when the context cannot keep a diagnostic
+     * @throws Interrupted if the run is interrupted
+     */
+    static Inputs inputs(RunContext context, DiagnosticSink publish, List<String> modelPaths, String propertyPath,
+            String networkName, List<String> selection, boolean warningsAsErrors, HeldResults held) {
+        ReadStep step = new ReadStep(context, publish, warningsAsErrors);
+        boolean network = step.enter(modelPaths, propertyPath, networkName);
+        return step.read(modelPaths, propertyPath, network ? networkName : null, selection, held);
+    }
+
+    /**
+     * Records, for each of some checks without an error that resolves to a model this build reads, the
+     * first of its features that is not available at a level.
+     *
+     * @param inputs the inputs, which are complete
+     * @param level the level of the build for the availability of features
+     * @param budget counts the work, one unit per check of the property file besides that of the
+     *     judgements
+     * @param judged tells by the number of a check, in file order from 0, whether it is judged
+     * @throws LimitExceeded if a limit is reached, also when the context cannot keep a diagnostic
+     * @throws Interrupted if the run is interrupted
+     */
+    static void availability(Inputs inputs, int level, Budget budget, IntPredicate judged) {
+        List<CheckDeclaration> checks = inputs.properties().checks();
+        CrossFileResult crossFile = inputs.crossFile();
+        DiagnosticSink sink = inputs.reading()::record;
+        Budget.Meter meter = budget.meter();
+        for (int index = 0; index < checks.size(); index++) {
+            meter.tick();
+            ModelDeclaration model = crossFile.model(index);
+            if (judged.test(index) && !crossFile.hasError(index)
+                    && model != null && !(model instanceof UnavailableDeclaration)) {
+                Availability.firstUnavailable(checks.get(index), model, level, budget).ifPresent(sink::report);
+            }
+        }
+    }
+
+    /**
+     * Checks the arguments before anything is read.
+     *
+     * @return whether the model files are component files
+     */
+    private boolean enter(List<String> modelPaths, String propertyPath, String networkName) {
         if (context == null) {
             throw new NullPointerException("context");
         }
@@ -221,51 +414,49 @@ final class ReadStep {
                 throw new IllegalArgumentException("component files and other model files in one run");
             }
         }
-        return new ReadStep(context, publish, warningsAsErrors).read(modelPaths, propertyPath,
-                network ? networkName : null, selection, level);
-    }
-
-    /**
-     * Reads and closes what was held. If a held result cannot be closed, that failure is thrown, also
-     * in place of a limit or an interrupt; any other exception under way goes on.
-     */
-    private Outcome read(List<String> modelPaths, String propertyPath, String networkName, List<String> selection,
-            int level) {
         Consumer<List<String>> hook = readingHook;
         if (hook != null) {
             hook.accept(modelPaths);
         }
-        // The lists across files are accounted by capacity in one reservation, which is closed last.
-        HeldResults held = new HeldResults(context.budget());
-        Outcome outcome;
-        try {
-            outcome = read(modelPaths, propertyPath, networkName, selection, level, held);
-        } catch (LimitExceeded | Interrupted e) {
-            HeldResults.rethrow(held.closeAll());
-            throw e;
-        } catch (RuntimeException | Error e) {
-            held.closeAll();
-            throw e;
-        }
-        Throwable failure = held.closeAll();
-        if (failure != null) {
-            // The caller will not get the outcome, so it is closed here.
-            HeldResults.close(outcome);
-            HeldResults.rethrow(failure);
-        }
-        return outcome;
+        return network;
     }
 
     /**
-     * Reads every file and selects the checks; the results it reads are added to {@code held},
-     * which the caller closes. {@code networkName} is null unless the model files are component files.
+     * Judges the selected checks and makes the outcome, which takes the list of their names over; if
+     * that fails, the list is closed.
      */
-    private Outcome read(List<String> modelPaths, String propertyPath, String networkName, List<String> selection,
-            int level, HeldResults held) {
+    private Outcome outcome(Inputs inputs, int level) {
+        boolean handedOver = false;
+        try {
+            if (inputs.complete()) {
+                List<CheckDeclaration> checks = inputs.properties().checks();
+                Set<String> chosen = new HashSet<>(inputs.selected());
+                availability(inputs, level, context.budget(),
+                        index -> chosen.contains(checks.get(index).check().id().text()));
+            }
+            handOver("outcome");
+            Outcome outcome = new Outcome(inputs.reading().hasError(), inputs.selected(), inputs.storage);
+            handedOver = true;
+            return outcome;
+        } finally {
+            if (!handedOver) {
+                inputs.close();
+            }
+        }
+    }
+
+    /**
+     * Reads every file, selects the checks and checks across the files; the results it reads are added
+     * to {@code held}, which the caller closes. {@code networkName} is null unless the model files are
+     * component files.
+     */
+    private Inputs read(List<String> modelPaths, String propertyPath, String networkName, List<String> selection,
+            HeldResults held) {
         Budget budget = context.budget();
         ModelReading reading = new ModelReading(budget, publish, context::inputRead, held, warningsAsErrors);
         DiagnosticSink sink = reading::record;
         GrowingList<ModelFile> models = new GrowingList<>(held.lists(), budget.meter());
+        GrowingList<ComponentFile> components = null;
         ModelDeclaration network = null;
         boolean allParsed = true;
         if (networkName == null) {
@@ -273,7 +464,7 @@ final class ReadStep {
                 allParsed &= reading.model(index, modelPaths.get(index), models);
             }
         } else {
-            GrowingList<ComponentFile> components = new GrowingList<>(held.lists(), budget.meter());
+            components = new GrowingList<>(held.lists(), budget.meter());
             for (int index = 0; index < modelPaths.size(); index++) {
                 allParsed &= reading.component(index, modelPaths.get(index), components);
             }
@@ -297,37 +488,26 @@ final class ReadStep {
             held.hold(properties);
             context.inputRead(modelPaths.size(), properties.sha256());
         }
-        // The selected list's reservation, held here until the outcome takes it.
+        // The selected list's reservation, held here until the inputs take it.
         Reservation storage = budget.reserve(0);
         try {
             List<String> selected = List.of();
+            CrossFileResult crossFile = null;
             if (properties == null || !properties.parsed()) {
                 storage.add(Estimates.ARRAY_HEADER);
             } else {
                 held.hold(chargeSelectionSets(budget, properties.checks().size(), selection));
                 selected = select(properties.checks(), selection, budget.meter(), storage, sink);
                 if (allParsed) {
-                    CrossFileResult crossFile = network == null
+                    crossFile = network == null
                             ? CrossFileStep.run(models.view(), properties, budget, sink)
                             : CrossFileStep.runOnNetwork(network, properties, budget, sink);
                     held.hold(crossFile);
-                    Set<String> chosen = new HashSet<>(selected);
-                    Budget.Meter meter = budget.meter();
-                    for (int index = 0; index < properties.checks().size(); index++) {
-                        meter.tick();
-                        CheckDeclaration check = properties.checks().get(index);
-                        ModelDeclaration model = crossFile.model(index);
-                        if (chosen.contains(check.check().id().text()) && !crossFile.hasError(index)
-                                && model != null && !(model instanceof UnavailableDeclaration)) {
-                            Availability.firstUnavailable(check, model, level, budget).ifPresent(sink::report);
-                        }
-                    }
                 }
             }
-            handOver("outcome");
-            Outcome outcome = new Outcome(reading.hasError(), selected, storage);
+            Inputs inputs = new Inputs(reading, models, components, properties, crossFile, selected, storage);
             storage = null;
-            return outcome;
+            return inputs;
         } finally {
             if (storage != null) {
                 storage.close();
