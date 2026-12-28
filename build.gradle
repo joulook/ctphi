@@ -158,11 +158,13 @@ project(':ctphi-syntax') {
     }
 }
 
-// The checker's module replays the certificates in fixtures/certificates.
+// The checker's module replays the certificates in fixtures/certificates and compares its lists of witness
+// kinds and reasons with the description of the format.
 project(':ctphi-replay') {
     tasks.named('test', Test) {
         systemProperty 'ctphi.repository', rootProject.projectDir.absolutePath
-        inputs.files(rootProject.fileTree('fixtures/certificates')).withPropertyName('certificates')
+        inputs.files(rootProject.fileTree('fixtures/certificates'),
+                rootProject.file('docs/schema/ctphi-certificate-1.md')).withPropertyName('certificates')
                 .withPathSensitivity(PathSensitivity.RELATIVE)
     }
 }
