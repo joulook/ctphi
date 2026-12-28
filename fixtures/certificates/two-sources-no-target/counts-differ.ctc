@@ -1,0 +1,18 @@
+ctphi-certificate-1
+tool 0.1.0
+model fd23e25a8fef6429be2b647979c94c776d5277756cf0e7d94b8e6c4766ba4abf
+property bba2e14d0da4bf924b0f602edf98bfd4859c4848ae27cf5116b03c97ecf44067
+check equal
+job equal.1
+witness condition-violated
+start q0
+node 1 step q0 1 1
+node 2 step q1 1 1
+node 3 step r 1 1
+part 1
+part 2
+part 3
+trigger 0
+decided 0
+loop 2
+end

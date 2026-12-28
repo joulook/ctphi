@@ -1,0 +1,9 @@
+check to0open { clauseS(e, f; trigger f; skip false; within [0, 0)); }
+check to1open { clauseS(e, f; trigger f; skip false; within [0, 1)); }
+check to0 { clauseS(e, f; trigger f; skip false; within [0, 0]); }
+check to1 { clauseS(e, f; trigger f; skip false; within [0, 1]); }
+check above0 { clauseS(e, f; trigger f; skip false; within (0, inf)); }
+check above1 { clauseS(e, f; trigger f; skip false; within (1, inf)); }
+check from0 { clauseS(e, f; trigger f; skip false; within [0, inf)); }
+check from1 { clauseS(e, f; trigger f; skip false; within [1, inf)); }
+check from2 { clauseS(e, f; trigger f; skip false; within [2, inf)); }

@@ -1,0 +1,13 @@
+// Every target comes four time units after its source.
+dtg model {
+  events a, b;
+  state q0;
+  state q1 {a};
+  state q2 {a};
+  state q3 {b};
+  edge q0 -> q1 [4,4];
+  edge q1 -> q2 [3,3];
+  edge q2 -> q3 [1,1];
+  edge q3 -> q2 [2,2];
+  init q0;
+}

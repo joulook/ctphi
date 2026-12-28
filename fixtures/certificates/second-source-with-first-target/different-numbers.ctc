@@ -1,0 +1,18 @@
+ctphi-certificate-1
+tool 0.1.0
+model 5fd84158108a1de42e59e1507e5807317c8fed47b827a4422cbab94be3a5ee72
+property 559e866f91f4a6a70195980b758e91b497b5ee1a341d2dbc42010a723f09606c
+check c1
+job c1.1
+witness simultaneous-occurrences
+start q0
+node 1 step q0 1 1
+node 2 step q1 1 1
+node 3 step q2 1 1
+part 1
+part 2
+part 3
+trigger 1
+decided 1
+loop 2
+end

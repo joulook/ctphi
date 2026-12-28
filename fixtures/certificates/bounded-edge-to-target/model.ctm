@@ -1,0 +1,12 @@
+// The edge to the target takes at most ten time units.
+dtg model {
+  events e, f;
+  state q0 {e};
+  state q1 {f};
+  state q2;
+  edge q0 -> q0 [0,0];
+  edge q0 -> q1 [0,10];
+  edge q1 -> q2 [0,0];
+  edge q2 -> q2 [1,1];
+  init q0;
+}

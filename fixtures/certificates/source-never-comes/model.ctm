@@ -1,0 +1,9 @@
+// One target and no source.
+dtg model {
+  events a, b;
+  state q0 {b};
+  state r;
+  edge q0 -> r [1,1];
+  edge r -> r [1,1];
+  init q0;
+}

@@ -1,0 +1,14 @@
+// A run can stay where no target comes.
+dtg model {
+  events a, b;
+  state q0 {a};
+  state r;
+  state t {b};
+  state s;
+  edge q0 -> r [1,1];
+  edge r -> r [1,1];
+  edge r -> t [1,1];
+  edge t -> s [1,1];
+  edge s -> s [1,1];
+  init q0;
+}

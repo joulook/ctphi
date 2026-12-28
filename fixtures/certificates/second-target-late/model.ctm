@@ -1,0 +1,15 @@
+// Two sources, then two targets; the first target is in time.
+dtg model {
+  events a, b;
+  state q0 {a};
+  state q1 {a};
+  state q2 {b};
+  state q3 {b};
+  state q4;
+  edge q0 -> q1 [1,1];
+  edge q1 -> q2 [7,7];
+  edge q2 -> q3 [2,2];
+  edge q3 -> q4 [1,1];
+  edge q4 -> q4 [1,1];
+  init q0;
+}

@@ -1,0 +1,11 @@
+// After the source the only loop takes no time.
+dtg model {
+  events a, b;
+  state q0 {a};
+  state q1;
+  state q2;
+  edge q0 -> q1 [1,1];
+  edge q1 -> q1 [0,0];
+  edge q1 -> q2 [5,5];
+  init q0;
+}

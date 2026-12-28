@@ -1,0 +1,11 @@
+// The first target comes with the second source.
+dtg model {
+  events a, b;
+  state q0 {a};
+  state q1 {a, b};
+  state q2;
+  edge q0 -> q1 [1,1];
+  edge q1 -> q2 [1,1];
+  edge q2 -> q2 [1,1];
+  init q0;
+}

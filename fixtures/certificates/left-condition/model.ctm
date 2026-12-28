@@ -1,0 +1,14 @@
+// A state between source and target has the proposition p.
+dtg model {
+  events e, f;
+  props p;
+  state q0 {e};
+  state q1 {p};
+  state q2 {f};
+  state q3;
+  edge q0 -> q1 [1,1];
+  edge q1 -> q2 [1,1];
+  edge q2 -> q3 [1,1];
+  edge q3 -> q3 [1,1];
+  init q0;
+}

@@ -1,0 +1,16 @@
+ctphi-certificate-1
+tool 0.1.0
+model 180028ea40f83df13bb862741ac0721d02e5378b5240183ce10071942bc1108d
+property 83696271164f21ba7e820caacbd25ac51dbf6e53d6f0bf0946702a6e37a54647
+check c1
+job c1.1
+witness no-pending-target
+start q0
+node 1 step q0 1 1
+node 2 step q1 1 1
+part 1
+part 2
+trigger 0
+decided 0
+loop 1
+end

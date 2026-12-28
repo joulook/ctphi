@@ -158,6 +158,15 @@ project(':ctphi-syntax') {
     }
 }
 
+// The checker's module replays the certificates in fixtures/certificates.
+project(':ctphi-replay') {
+    tasks.named('test', Test) {
+        systemProperty 'ctphi.repository', rootProject.projectDir.absolutePath
+        inputs.files(rootProject.fileTree('fixtures/certificates')).withPropertyName('certificates')
+                .withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+}
+
 // Test fixtures of the core: a fault plan for memory accounting. They live in the core's own package,
 // so they reach its package-private hook; the tests run on the class path, where that package may span
 // the core's jar and its fixtures' jar. Only tests depend on them.
