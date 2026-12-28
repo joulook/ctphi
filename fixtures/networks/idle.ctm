@@ -1,0 +1,11 @@
+// The name of a location is a proposition; the location dead has no edge that leads to it.
+network N {
+  events a, b;
+  clocks ;
+  automaton A {
+    location idle;
+    location dead;
+    init idle;
+    edge idle -> idle emit {a};
+  }
+}

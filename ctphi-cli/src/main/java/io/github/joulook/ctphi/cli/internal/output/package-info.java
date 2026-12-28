@@ -15,8 +15,9 @@
  */
 
 /**
- * The output contract of the report commands: the validation of output paths at the start of a
- * run, the atomic publication of output files, the flags that order a run against an external
- * interrupt, and the pipeline that runs a report command from its start to its commit or abort.
+ * The output contract of the commands: the validation of output paths at the start of a run, the
+ * atomic publication of output files, the flags that order a run against an external interrupt,
+ * and the pipelines that run a report command and {@code compose} from the start to the commit or
+ * abort.
  */
 package io.github.joulook.ctphi.cli.internal.output;

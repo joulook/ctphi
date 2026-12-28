@@ -17,8 +17,13 @@
 package io.github.joulook.ctphi.cli.internal;
 
 import io.github.joulook.ctphi.cli.api.ExitCode;
+import io.github.joulook.ctphi.cli.internal.output.ComposePipeline;
+import io.github.joulook.ctphi.cli.internal.output.ComposeSpec;
+import io.github.joulook.ctphi.cli.internal.output.FileOps;
+import io.github.joulook.ctphi.cli.internal.output.RunControl;
 import io.github.joulook.ctphi.cli.internal.output.StartValidation;
 import io.github.joulook.ctphi.cli.internal.report.InputFile;
+import io.github.joulook.ctphi.core.api.Budget;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -33,11 +38,11 @@ import java.util.Properties;
 /**
  * Handles the arguments of the {@code ctphi} command and decides its exit code.
  *
- * <p>This build answers {@code --help} and {@code --version}. The commands {@code check},
- * {@code compose} and {@code replay} are parsed by the grammar of {@link CommandLine}, and their
- * output paths are validated as the start of a run does; then they are refused with
- * {@link ExitCode#TOOL_ERROR} as not implemented, before anything is read, created or removed.
- * Anything else is a usage error.
+ * <p>This build answers {@code --help} and {@code --version} and runs {@code compose} by
+ * {@link ComposePipeline}. The commands {@code check} and {@code replay} are parsed by the grammar of
+ * {@link CommandLine}, as {@code compose} is, and their output paths are validated as the start of a
+ * run does; then they are refused with {@link ExitCode#TOOL_ERROR} as not implemented, before
+ * anything is read, created or removed. Anything else is a usage error.
  *
  * <p>Text goes to the given streams with Unix line ends. The class never exits the JVM; it returns
  * the exit code to its caller.
@@ -76,7 +81,17 @@ final class Cli {
         if (invocation.line() == null) {
             return invocation.code();
         }
-        return start(invocation.line(), err);
+        return start(invocation.line(), err, control(invocation.line()));
+    }
+
+    /**
+     * Creates the flags and the budget of a command's run; its time limit counts from here.
+     *
+     * @param line the command line
+     * @return the control, with the limits of the command line
+     */
+    static RunControl control(CommandLine line) {
+        return new RunControl(Budget.of(line.maxStates(), line.maxMemory(), line.timeoutNanos()));
     }
 
     /**
@@ -119,16 +134,21 @@ final class Cli {
     }
 
     /**
-     * Starts a command: validates its output paths against its inputs, and its inputs against
-     * each other, then refuses it, since this build implements no command. Nothing is read,
-     * created or removed.
+     * Runs {@code compose}. For {@code check} and {@code replay}, validates the output paths against
+     * the inputs, and the inputs against each other, then refuses the command, since this build does
+     * not implement it; nothing is then read, created or removed.
      *
      * @param line the command line
      * @param err the standard error stream
-     * @return {@link ExitCode#USAGE_ERROR} if the paths are refused, otherwise
-     *     {@link ExitCode#TOOL_ERROR}
+     * @param control the run's flags and budget
+     * @return the exit code of {@code compose}; for the other commands {@link ExitCode#USAGE_ERROR} if
+     *     the paths are refused, otherwise {@link ExitCode#TOOL_ERROR}
      */
-    static ExitCode start(CommandLine line, PrintStream err) {
+    static ExitCode start(CommandLine line, PrintStream err, RunControl control) {
+        if (line.command() == CommandLine.Command.COMPOSE) {
+            return ComposePipeline.run(new ComposeSpec(line.inputs(), line.model(), line.modelName(),
+                    line.warningsAsErrors(), line.output(), err, control, FileOps.SYSTEM));
+        }
         List<Path> inputs = new ArrayList<>();
         for (InputFile input : line.inputs()) {
             inputs.add(Path.of(input.path()));
@@ -180,12 +200,12 @@ final class Cli {
                 .append("  check     check the properties of a property file on a model\n")
                 .append("  compose   write the discrete timed graph of a network as a model file\n")
                 .append("  replay    re-check certificates written by 'ctphi check'\n")
-                .append("No command is implemented in this build yet.\n")
+                .append("The commands 'check' and 'replay' are not implemented in this build yet.\n")
                 .append("\nOptions:\n")
                 .append("  --check ID            run only this check (check, replay; repeatable, each id once)\n")
                 .append("  --model ID            the network of the .ctm files to compose (compose)\n")
                 .append("  --model-name ID       the name of the network of .tg files, or of the composed graph\n")
-                .append("  --format text|json    the format of the report (default: text)\n")
+                .append("  --format text|json    the format of the report (check, replay; default: text)\n")
                 .append("  --output FILE         the report file, or the model file of compose (default: standard\n")
                 .append("                        output; compose needs one)\n")
                 .append("  --evidence DIR        write certificates into DIR, absent or empty (check)\n")

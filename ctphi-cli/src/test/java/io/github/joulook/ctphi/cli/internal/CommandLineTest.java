@@ -84,13 +84,13 @@ class CommandLineTest {
                 + "  check     check the properties of a property file on a model\n"
                 + "  compose   write the discrete timed graph of a network as a model file\n"
                 + "  replay    re-check certificates written by 'ctphi check'\n"
-                + "No command is implemented in this build yet.\n"
+                + "The commands 'check' and 'replay' are not implemented in this build yet.\n"
                 + "\n"
                 + "Options:\n"
                 + "  --check ID            run only this check (check, replay; repeatable, each id once)\n"
                 + "  --model ID            the network of the .ctm files to compose (compose)\n"
                 + "  --model-name ID       the name of the network of .tg files, or of the composed graph\n"
-                + "  --format text|json    the format of the report (default: text)\n"
+                + "  --format text|json    the format of the report (check, replay; default: text)\n"
                 + "  --output FILE         the report file, or the model file of compose (default: standard\n"
                 + "                        output; compose needs one)\n"
                 + "  --evidence DIR        write certificates into DIR, absent or empty (check)\n"
@@ -117,13 +117,10 @@ class CommandLineTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"check", "compose", "replay"})
+    @ValueSource(strings = {"check", "replay"})
     void unimplementedCommandIsRefusedWithToolError(String command) {
-        Outcome outcome = switch (command) {
-            case "check" -> run(command, "model.ctm", "property.ctp");
-            case "compose" -> run(command, "model.ctm", "--output", "composed.ctm");
-            default -> run(command, "model.ctm", "property.ctp", "certificate.ctc");
-        };
+        Outcome outcome = command.equals("check") ? run(command, "model.ctm", "property.ctp")
+                : run(command, "model.ctm", "property.ctp", "certificate.ctc");
         assertEquals(ExitCode.TOOL_ERROR, outcome.code());
         assertEquals("", outcome.out());
         assertEquals("ctphi: the command '" + command + "' is not implemented in this build\n", outcome.err());

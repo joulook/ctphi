@@ -230,9 +230,8 @@ class ComposedGraphTest {
 
     @Test
     void propositionsOfComponentFiles(@TempDir Path directory) throws IOException {
-        Path a = Files.writeString(directory.resolve("A.tg"),
-                "loc: 0 prop: P Q trans: TRUE => a ; ; goto 1 loc: 1 prop: P");
-        Path b = Files.writeString(directory.resolve("B.tg"), "loc: 0 prop: P R");
+        Path a = Files.writeString(directory.resolve("A.tg"), Composed.TWO_COMPONENTS.get(0));
+        Path b = Files.writeString(directory.resolve("B.tg"), Composed.TWO_COMPONENTS.get(1));
         try (Composed.Input input = Composed.read(List.of(a, b), Budget.unlimited())) {
             assertEquals(Composed.graph("3/4", "closed", "", "a A@0 A@1 B@0 P Q R",
                     "A@0,B@0; ; {} {A@0,B@0,P,Q,R}; T 0, S 1 [0:0]",
@@ -302,11 +301,9 @@ class ComposedGraphTest {
 
     @Test
     void aStepWhoseTargetWouldViolateItsInvariant() {
-        composes("network N { events ; clocks x; automaton A { location l inv x <= 1; location m inv x <= 0; init l;"
-                + " edge l -> m guard x >= 1; } }",
-                Composed.graph("2/1", "closed", "x=2", "l m",
-                        "l; 0; {}; T 1",
-                        "l; 1; {};"));
+        composes(Composed.NO_SUCCESSOR, Composed.graph("2/1", "closed", "x=2", "l m",
+                "l; 0; {}; T 1",
+                "l; 1; {};"));
     }
 
     @Test
@@ -352,9 +349,17 @@ class ComposedGraphTest {
 
     @Test
     void aHandshakeAndAnEdgeAloneWithOneTarget() {
-        composes("network N { events ; clocks ; channels c; automaton A { location l; init l; edge l -> l sync c!;"
-                + " edge l -> l; } automaton B { location u; init u; edge u -> u sync c?; } }",
-                Composed.graph("1/2", "closed", "", "l u", "l,u; ; {}; T 0, S 0 [0:0+1:0 0:1]"));
+        composes(Composed.HANDSHAKE_AND_EDGE, Composed.graph("1/2", "closed", "", "l u",
+                "l,u; ; {}; T 0, S 0 [0:0+1:0 0:1]"));
+    }
+
+    @Test
+    void namesThatAreKeywords() {
+        composes(Composed.KEYWORDS, Composed.graph("4/4", "closed", "inf=2 q0=2", "state edge props init",
+                "props; 0,0; {}; T 1",
+                "props; 1,1; {}; S 2 [0:0]",
+                "init; 1,1; {edge,state}; T 3",
+                "init; 2,2; {}; T 3"));
     }
 
     @Test

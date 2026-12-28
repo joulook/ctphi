@@ -123,14 +123,6 @@ class CommandStartTest {
     }
 
     @Test
-    void unavailableComposeLeavesAnExistingOutputUnchanged() throws IOException {
-        Path existing = Files.writeString(dir.resolve("old.ctm"), "dtg Old { }\n");
-        before = snapshot();
-        Outcome outcome = expect(ExitCode.TOOL_ERROR, "compose", p(model), "--output", p(existing));
-        assertEquals("ctphi: the command 'compose' is not implemented in this build\n", outcome.err());
-    }
-
-    @Test
     void unavailableReplayLeavesAnExistingOutputUnchanged() throws IOException {
         Outcome outcome = expect(ExitCode.TOOL_ERROR, "replay", p(model), p(property), p(certificate), "--output",
                 p(existingOutput), "--format", "json");
@@ -183,7 +175,6 @@ class CommandStartTest {
         Path tg = Files.writeString(dir.resolve("a.tg"), "#states 1\n");
         before = snapshot();
         expect(ExitCode.USAGE_ERROR, "compose", p(tg), "--model", "N", "--output", p(dir.resolve("o.ctm")));
-        expect(ExitCode.TOOL_ERROR, "compose", p(model), "--model", "N", "--output", p(dir.resolve("o.ctm")));
     }
 
     @Test

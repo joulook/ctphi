@@ -1,0 +1,11 @@
+// The invariant of the initial location does not hold at the start.
+network N {
+  events a, b;
+  clocks x;
+  automaton A {
+    location l0 inv x < 0;
+    location l1;
+    init l0;
+    edge l0 -> l1 emit {a};
+  }
+}

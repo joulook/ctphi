@@ -24,7 +24,6 @@ import io.github.joulook.ctphi.cli.internal.report.Report;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.Interrupted;
 import io.github.joulook.ctphi.core.api.LimitExceeded;
-import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -76,7 +75,7 @@ public final class ReportPipeline {
         PrintStream err = spec.standardError();
         Optional<StartValidation.Refusal> refusal = validate(spec);
         if (refusal.isPresent()) {
-            message(err, refusal.get().message());
+            RunMessages.line(err, refusal.get().message());
             return OptionalInt.of(refusal.get().code().code());
         }
         Delivery delivery;
@@ -87,13 +86,13 @@ public final class ReportPipeline {
             try {
                 publisher = Publisher.prepare(spec.output(), spec.files());
             } catch (Publisher.UnconfirmedCreation e) {
-                message(err, cause(e.getCause(), true) + "; no report published");
+                RunMessages.line(err, RunMessages.cause(e.getCause(), true) + "; no report published");
                 for (String step : e.cleanup()) {
-                    message(err, step);
+                    RunMessages.line(err, step);
                 }
                 return OptionalInt.of(ExitCode.TOOL_ERROR.code());
             } catch (Throwable e) {
-                message(err, cause(e, true) + "; no report published");
+                RunMessages.line(err, RunMessages.cause(e, true) + "; no report published");
                 return OptionalInt.of(ExitCode.TOOL_ERROR.code());
             }
             try {
@@ -158,7 +157,7 @@ public final class ReportPipeline {
     private static void abort(PrintStream err, Delivery delivery, Throwable failure, boolean mayBeComplete) {
         try {
             List<String> cleanup = delivery.abort();
-            String cause = cause(failure, delivery.isFile());
+            String cause = RunMessages.cause(failure, delivery.isFile());
             String outcome;
             if (delivery.isFile()) {
                 outcome = "no report published";
@@ -167,33 +166,12 @@ public final class ReportPipeline {
             } else {
                 outcome = "no complete report was delivered";
             }
-            message(err, cause + "; " + outcome);
+            RunMessages.line(err, cause + "; " + outcome);
             for (String step : cleanup) {
-                message(err, step);
+                RunMessages.line(err, step);
             }
         } catch (Throwable ignored) {
             // The exit code reports the failure; nothing more can be done.
         }
-    }
-
-    /**
-     * Describes a failure: an output failure by its own message, an I/O error, whose message may name
-     * a file and so is never shortened, or another failure.
-     */
-    private static String cause(Throwable failure, boolean toFile) {
-        if (failure instanceof OutputFailure) {
-            return Diagnostics.messageOf(failure);
-        }
-        if (failure instanceof IOException) {
-            return "I/O error" + (toFile ? "" : " on standard output") + ": "
-                    + Diagnostics.describe(failure);
-        }
-        return "internal error: " + failure.getClass().getName() + ": "
-                + Diagnostics.quote(Diagnostics.messageOf(failure));
-    }
-
-    private static void message(PrintStream err, String text) {
-        err.print("ctphi: " + text + "\n");
-        err.flush();
     }
 }

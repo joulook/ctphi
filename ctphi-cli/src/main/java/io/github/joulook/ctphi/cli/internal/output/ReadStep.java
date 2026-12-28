@@ -17,7 +17,6 @@
 package io.github.joulook.ctphi.cli.internal.output;
 
 import io.github.joulook.ctphi.cli.internal.report.DiagnosticCodes;
-import io.github.joulook.ctphi.cli.internal.report.InputKind;
 import io.github.joulook.ctphi.core.api.Accounted;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.CheckDeclaration;
@@ -33,18 +32,14 @@ import io.github.joulook.ctphi.syntax.api.ComponentFile;
 import io.github.joulook.ctphi.syntax.api.CrossFileResult;
 import io.github.joulook.ctphi.syntax.api.CrossFileStep;
 import io.github.joulook.ctphi.syntax.api.ModelFile;
-import io.github.joulook.ctphi.syntax.api.ModelReader;
 import io.github.joulook.ctphi.syntax.api.NetworkStep;
 import io.github.joulook.ctphi.syntax.api.PropertyFile;
 import io.github.joulook.ctphi.syntax.api.PropertyReader;
-import io.github.joulook.ctphi.syntax.api.TgReader;
 import io.github.joulook.ctphi.syntax.internal.accounting.Estimates;
 import io.github.joulook.ctphi.syntax.internal.accounting.GrowingList;
 import io.github.joulook.ctphi.syntax.internal.accounting.MessageNames;
 import java.io.IOException;
-import java.nio.file.AccessDeniedException;
 import java.nio.file.InvalidPathException;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
@@ -60,10 +55,9 @@ import java.util.function.Consumer;
  *
  * <ol>
  *   <li>Each file is read to its end, with the static checks that need that file only. A file
- *       that cannot be opened or read gives {@code E-IO-READ} and no digest; the other files are
- *       still read. An argument longer than {@link ModelReader#MAX_FILE_LABEL} UTF-16 units as
- *       given is not read, whether or not it names a readable file: it gives {@code E-IO-READ}
- *       with the reason {@value #NOT_A_PATH} and the whole argument as its file.</li>
+ *       that cannot be opened or read, or whose argument is longer than the tool reads, gives
+ *       {@code E-IO-READ} and no digest, as {@link ModelReading} says; the other files are still
+ *       read.</li>
  *   <li>If the model files are component files ({@code .tg}) and every one was read and parsed to its
  *       end, they form one network: the checks across them run before the property file is read, so
  *       that what is wrong with the network shows whatever the property file holds.</li>
@@ -74,10 +68,9 @@ import java.util.function.Consumer;
  *       availability of its features at the given level.</li>
  * </ol>
  *
- * <p>Diagnostic wording: {@code E-IO-READ} says {@value #IO_READ_MESSAGE} and a short reason;
- * {@code E-CHECK-UNKNOWN} says "no check named '&lt;id&gt;' in the property file", the name cut
- * like every name a message quotes: past its first 32 code points it is followed by
- * {@code ...}.
+ * <p>Diagnostic wording: {@code E-CHECK-UNKNOWN} says "no check named '&lt;id&gt;' in the property
+ * file", the name cut like every name a message quotes: past its first 32 code points it is
+ * followed by {@code ...}.
  *
  * <p>Under {@code --warnings-as-errors} each warning is recorded with severity {@code error}; the
  * readers and the later steps classify it by its own severity, so it suppresses nothing.
@@ -86,17 +79,14 @@ import java.util.function.Consumer;
  * build uses them. The sets by which the selection is made are accounted until the step returns;
  * the list of selected names it returns is accounted by its outcome, which the caller closes once
  * the inputs are accepted or rejected. The step does not reject or accept the inputs; its caller
- * does, from the
- * outcome. A limit or an interrupt leaves the step with its exception after everything it made was
- * closed.
+ * does, from the outcome. A limit or an interrupt leaves the step with its exception after
+ * everything it made was closed.
+ *
+ * <p>Every result is closed, also when closing another one fails. Such a failure is an internal error
+ * and leaves the step in place of the outcome, which the step then closes itself, or in place of a
+ * limit or an interrupt; any other exception under way leaves the step instead.
  */
 final class ReadStep {
-
-    /** The message of {@code E-IO-READ}, before the reason. */
-    static final String IO_READ_MESSAGE = "cannot read the file: ";
-
-    /** The reason of {@code E-IO-READ} for an argument that is not a path the tool reads. */
-    static final String NOT_A_PATH = "not a valid path";
 
     /** The name of the network of component files when none is given. */
     static final String NETWORK_NAME = "system";
@@ -170,7 +160,6 @@ final class ReadStep {
     private final RunContext context;
     private final DiagnosticSink publish;
     private final boolean warningsAsErrors;
-    private boolean hasError;
 
     private ReadStep(RunContext context, DiagnosticSink publish, boolean warningsAsErrors) {
         this.context = context;
@@ -226,9 +215,9 @@ final class ReadStep {
         if (!NetworkStep.isNetworkName(networkName)) {
             throw new IllegalArgumentException("not a name of a network");
         }
-        boolean network = !modelPaths.isEmpty() && isComponent(modelPaths.get(0));
+        boolean network = !modelPaths.isEmpty() && ModelReading.isComponent(modelPaths.get(0));
         for (String path : modelPaths) {
-            if (isComponent(path) != network) {
+            if (ModelReading.isComponent(path) != network) {
                 throw new IllegalArgumentException("component files and other model files in one run");
             }
         }
@@ -236,74 +225,76 @@ final class ReadStep {
                 network ? networkName : null, selection, level);
     }
 
-    /** Tells whether a model argument names a component file, by its extension. */
-    private static boolean isComponent(String path) {
-        return InputKind.ofFileName(path).orElse(null) == InputKind.TG;
-    }
-
+    /**
+     * Reads and closes what was held. If a held result cannot be closed, that failure is thrown, also
+     * in place of a limit or an interrupt; any other exception under way goes on.
+     */
     private Outcome read(List<String> modelPaths, String propertyPath, String networkName, List<String> selection,
             int level) {
         Consumer<List<String>> hook = readingHook;
         if (hook != null) {
             hook.accept(modelPaths);
         }
-        Budget budget = context.budget();
-        // The lists across files are accounted by capacity in one reservation, made before either
-        // list and closed last, after every result held is closed.
-        Reservation lists = budget.reserve(0);
+        // The lists across files are accounted by capacity in one reservation, which is closed last.
+        HeldResults held = new HeldResults(context.budget());
+        Outcome outcome;
         try {
-            GrowingList<Accounted> held = new GrowingList<>(lists, budget.meter());
-            try {
-                return read(modelPaths, propertyPath, networkName, selection, level, held, lists);
-            } finally {
-                for (Accounted result : held.view()) {
-                    result.close();
-                }
-            }
-        } finally {
-            lists.close();
+            outcome = read(modelPaths, propertyPath, networkName, selection, level, held);
+        } catch (LimitExceeded | Interrupted e) {
+            HeldResults.rethrow(held.closeAll());
+            throw e;
+        } catch (RuntimeException | Error e) {
+            held.closeAll();
+            throw e;
         }
+        Throwable failure = held.closeAll();
+        if (failure != null) {
+            // The caller will not get the outcome, so it is closed here.
+            HeldResults.close(outcome);
+            HeldResults.rethrow(failure);
+        }
+        return outcome;
     }
 
     /**
      * Reads every file and selects the checks; the results it reads are added to {@code held},
-     * which the caller closes, and the list of model files is accounted in {@code lists}.
-     * {@code networkName} is null unless the model files are component files.
+     * which the caller closes. {@code networkName} is null unless the model files are component files.
      */
     private Outcome read(List<String> modelPaths, String propertyPath, String networkName, List<String> selection,
-            int level, GrowingList<Accounted> held, Reservation lists) {
+            int level, HeldResults held) {
         Budget budget = context.budget();
-        DiagnosticSink sink = this::record;
-        GrowingList<ModelFile> models = new GrowingList<>(lists, budget.meter());
+        ModelReading reading = new ModelReading(budget, publish, context::inputRead, held, warningsAsErrors);
+        DiagnosticSink sink = reading::record;
+        GrowingList<ModelFile> models = new GrowingList<>(held.lists(), budget.meter());
         ModelDeclaration network = null;
         boolean allParsed = true;
         if (networkName == null) {
             for (int index = 0; index < modelPaths.size(); index++) {
-                allParsed &= model(index, modelPaths.get(index), held, models);
+                allParsed &= reading.model(index, modelPaths.get(index), models);
             }
         } else {
-            GrowingList<ComponentFile> components = new GrowingList<>(lists, budget.meter());
+            GrowingList<ComponentFile> components = new GrowingList<>(held.lists(), budget.meter());
             for (int index = 0; index < modelPaths.size(); index++) {
-                allParsed &= component(index, modelPaths.get(index), held, components);
+                allParsed &= reading.component(index, modelPaths.get(index), components);
             }
             if (allParsed) {
                 // Before the property file: what is wrong with the network does not depend on it.
                 network = NetworkStep.run(components.view(), networkName, budget, sink);
-                hold(held, network);
+                held.hold(network);
             }
         }
         PropertyFile properties = null;
-        if (tooLong(propertyPath)) {
-            unreadable(propertyPath, NOT_A_PATH);
+        if (ModelReading.tooLong(propertyPath)) {
+            reading.unreadable(propertyPath, ModelReading.NOT_A_PATH);
         } else {
             try {
                 properties = PropertyReader.readCtp(Path.of(propertyPath), propertyPath, budget, sink);
             } catch (IOException | InvalidPathException e) {
-                unreadable(propertyPath, reason(e));
+                reading.unreadable(propertyPath, ModelReading.reason(e));
             }
         }
         if (properties != null) {
-            hold(held, properties);
+            held.hold(properties);
             context.inputRead(modelPaths.size(), properties.sha256());
         }
         // The selected list's reservation, held here until the outcome takes it.
@@ -313,13 +304,13 @@ final class ReadStep {
             if (properties == null || !properties.parsed()) {
                 storage.add(Estimates.ARRAY_HEADER);
             } else {
-                hold(held, chargeSelectionSets(budget, properties.checks().size(), selection));
-                selected = select(properties.checks(), selection, budget.meter(), storage);
+                held.hold(chargeSelectionSets(budget, properties.checks().size(), selection));
+                selected = select(properties.checks(), selection, budget.meter(), storage, sink);
                 if (allParsed) {
                     CrossFileResult crossFile = network == null
                             ? CrossFileStep.run(models.view(), properties, budget, sink)
                             : CrossFileStep.runOnNetwork(network, properties, budget, sink);
-                    hold(held, crossFile);
+                    held.hold(crossFile);
                     Set<String> chosen = new HashSet<>(selected);
                     Budget.Meter meter = budget.meter();
                     for (int index = 0; index < properties.checks().size(); index++) {
@@ -334,7 +325,7 @@ final class ReadStep {
                 }
             }
             handOver("outcome");
-            Outcome outcome = new Outcome(hasError, selected, storage);
+            Outcome outcome = new Outcome(reading.hasError(), selected, storage);
             storage = null;
             return outcome;
         } finally {
@@ -344,71 +335,15 @@ final class ReadStep {
         }
     }
 
-    /** Reads one model file; returns whether it was read and parsed to its end. */
-    private boolean model(int index, String path, GrowingList<Accounted> held, GrowingList<ModelFile> models) {
-        ModelFile model = null;
-        if (tooLong(path)) {
-            unreadable(path, NOT_A_PATH);
-        } else {
-            try {
-                model = ModelReader.readCtm(Path.of(path), path, context.budget(), this::record);
-            } catch (IOException | InvalidPathException e) {
-                unreadable(path, reason(e));
-            }
-        }
-        if (model == null) {
-            return false;
-        }
-        hold(held, model);
-        models.add(model);
-        context.inputRead(index, model.sha256());
-        return model.parsed();
-    }
-
-    /** Reads one component file; returns whether it was read and parsed to its end. */
-    private boolean component(int index, String path, GrowingList<Accounted> held,
-            GrowingList<ComponentFile> components) {
-        ComponentFile component = null;
-        if (tooLong(path)) {
-            unreadable(path, NOT_A_PATH);
-        } else {
-            try {
-                component = TgReader.readTg(Path.of(path), path, context.budget(), this::record);
-            } catch (IOException | InvalidPathException e) {
-                unreadable(path, reason(e));
-            }
-        }
-        if (component == null) {
-            return false;
-        }
-        hold(held, component);
-        components.add(component);
-        context.inputRead(index, component.sha256());
-        return component.parsed();
-    }
-
-    /** Calls the hand-over test hook, if a test set one. */
-    private static void handOver(String what) {
+    /**
+     * Calls the hand-over test hook, if a test set one.
+     *
+     * @param what what is handed over
+     */
+    static void handOver(String what) {
         Consumer<String> hook = handOverHook;
         if (hook != null) {
             hook.accept(what);
-        }
-    }
-
-    /**
-     * Registers a result for closing; if the registration itself fails, the result is closed at
-     * once, so that it never lacks an owner.
-     */
-    private static void hold(GrowingList<Accounted> held, Accounted result) {
-        boolean registered = false;
-        try {
-            handOver("result");
-            held.add(result);
-            registered = true;
-        } finally {
-            if (!registered) {
-                result.close();
-            }
         }
     }
 
@@ -431,8 +366,8 @@ final class ReadStep {
      * counted first, with the length of each; their list is then reserved in {@code storage},
      * 16 bytes and per name a slot and its text, and only then made at its exact size.
      */
-    private List<String> select(List<CheckDeclaration> checks, List<String> selection, Budget.Meter meter,
-            Reservation storage) {
+    private static List<String> select(List<CheckDeclaration> checks, List<String> selection, Budget.Meter meter,
+            Reservation storage, DiagnosticSink sink) {
         Set<String> names = new HashSet<>();
         for (CheckDeclaration check : checks) {
             meter.tick();
@@ -443,7 +378,7 @@ final class ReadStep {
             for (String name : selection) {
                 meter.tick();
                 if (!names.contains(name)) {
-                    record(new Diagnostic(Diagnostic.Severity.ERROR, DiagnosticCodes.CHECK_UNKNOWN, null, 0, 0,
+                    sink.report(new Diagnostic(Diagnostic.Severity.ERROR, DiagnosticCodes.CHECK_UNKNOWN, null, 0, 0,
                             "no check named '" + MessageNames.cut(name) + "' in the property file"));
                 }
             }
@@ -471,42 +406,5 @@ final class ReadStep {
             }
         }
         return Collections.unmodifiableList(Arrays.asList(selected));
-    }
-
-    /**
-     * Returns whether an argument is longer than the tool reads: more than
-     * {@link ModelReader#MAX_FILE_LABEL} UTF-16 units as given, whatever path it resolves to.
-     */
-    private static boolean tooLong(String argument) {
-        return argument.length() > ModelReader.MAX_FILE_LABEL;
-    }
-
-    /** Returns the reason that {@code E-IO-READ} gives for a failure to open or read a file. */
-    private static String reason(Exception failure) {
-        if (failure instanceof NoSuchFileException) {
-            return "no such file";
-        } else if (failure instanceof AccessDeniedException) {
-            return "permission denied";
-        } else if (failure instanceof InvalidPathException) {
-            return NOT_A_PATH;
-        }
-        return "an input or output error";
-    }
-
-    /** Records {@code E-IO-READ} for a file that was not read, with the whole argument as its file. */
-    private void unreadable(String path, String reason) {
-        record(new Diagnostic(Diagnostic.Severity.ERROR, DiagnosticCodes.IO_READ, path, 0, 0,
-                IO_READ_MESSAGE + reason));
-    }
-
-    /** Records a diagnostic in the context, as an error under {@code --warnings-as-errors}. */
-    private void record(Diagnostic diagnostic) {
-        Diagnostic published = diagnostic;
-        if (warningsAsErrors && diagnostic.severity() == Diagnostic.Severity.WARNING) {
-            published = new Diagnostic(Diagnostic.Severity.ERROR, diagnostic.code(), diagnostic.file(),
-                    diagnostic.line(), diagnostic.column(), diagnostic.message());
-        }
-        publish.report(published);
-        hasError |= published.severity() == Diagnostic.Severity.ERROR;
     }
 }
