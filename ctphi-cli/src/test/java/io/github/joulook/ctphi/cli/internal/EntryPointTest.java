@@ -37,6 +37,14 @@ import org.junit.jupiter.api.Test;
 /** Tests the process entry point: internal errors of every kind, and the real process exit status. */
 class EntryPointTest {
 
+    /** The stream for a report in runs that write none: every write fails the test. */
+    private static final OutputStream NONE = new OutputStream() {
+        @Override
+        public void write(int b) {
+            throw new AssertionError("a report is written");
+        }
+    };
+
     private static PrintStream utf8(OutputStream stream) {
         return new PrintStream(stream, false, StandardCharsets.UTF_8);
     }
@@ -59,7 +67,7 @@ class EntryPointTest {
     @Test
     void errorThrownWhileTheCommandRunsIsAnInternalErrorOnOneLine() {
         ByteArrayOutputStream err = new ByteArrayOutputStream();
-        int status = Main.run(new String[] {"--help"}, throwingOnPrint(new StackOverflowError()), utf8(err));
+        int status = Main.run(new String[] {"--help"}, throwingOnPrint(new StackOverflowError()), NONE, utf8(err));
         assertEquals(6, status);
         assertEquals("ctphi: internal error: java.lang.StackOverflowError\n", err.toString(StandardCharsets.UTF_8));
     }
@@ -68,7 +76,7 @@ class EntryPointTest {
     void exceptionMessageIsEscapedInTheInternalError() {
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         int status = Main.run(new String[] {"--version"},
-                throwingOnPrint(new NoClassDefFoundError("io/example/Missing\nat line two")), utf8(err));
+                throwingOnPrint(new NoClassDefFoundError("io/example/Missing\nat line two")), NONE, utf8(err));
         assertEquals(6, status);
         assertEquals("ctphi: internal error: java.lang.NoClassDefFoundError: 'io/example/Missing\\u000aat line two'\n",
                 err.toString(StandardCharsets.UTF_8));
@@ -78,7 +86,7 @@ class EntryPointTest {
     void failureToReportAnInternalErrorKeepsTheStatus() {
         PrintStream out = throwingOnPrint(new OutOfMemoryError("test"));
         PrintStream err = throwingOnPrint(new OutOfMemoryError("cannot print either"));
-        assertEquals(6, Main.run(new String[] {"--help"}, out, err));
+        assertEquals(6, Main.run(new String[] {"--help"}, out, NONE, err));
     }
 
     /** After a signal the JVM is already shutting down, and the entry point does not exit it. */
@@ -95,10 +103,14 @@ class EntryPointTest {
     void runReturnsTheStatusOfTheCommand() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
-        assertEquals(0, Main.run(new String[] {"--version"}, utf8(out), utf8(err)));
-        assertEquals(5, Main.run(new String[0], utf8(out), utf8(err)));
-        assertEquals(5, Main.run(new String[] {"replay"}, utf8(out), utf8(err)));
-        assertEquals(6, Main.run(new String[] {"replay", "m.ctm", "p.ctp", "c.ctc"}, utf8(out), utf8(err)));
+        assertEquals(0, Main.run(new String[] {"--version"}, utf8(out), NONE, utf8(err)));
+        assertEquals(5, Main.run(new String[0], utf8(out), NONE, utf8(err)));
+        assertEquals(5, Main.run(new String[] {"replay"}, utf8(out), NONE, utf8(err)));
+        assertEquals(6, Main.run(new String[] {"check", "m.ctm", "p.ctp"}, utf8(out), NONE, utf8(err)));
+        // The files are missing, which the report says.
+        ByteArrayOutputStream report = new ByteArrayOutputStream();
+        assertEquals(4, Main.run(new String[] {"replay", "m.ctm", "p.ctp", "c.ctc"}, utf8(out), report, utf8(err)));
+        assertTrue(report.toString(StandardCharsets.UTF_8).endsWith("exit=4\nEND ctphi-report-1\n"));
     }
 
     @Test
@@ -107,6 +119,7 @@ class EntryPointTest {
         assertEquals(0, runProcess("--version"));
         assertEquals(0, runProcess("--help"));
         assertEquals(6, runProcess("check", "model.ctm", "property.ctp"));
+        assertEquals(4, runProcess("replay", "model.ctm", "property.ctp", "certificate.ctc"));
         assertEquals(5, runProcess("--bogus"));
     }
 

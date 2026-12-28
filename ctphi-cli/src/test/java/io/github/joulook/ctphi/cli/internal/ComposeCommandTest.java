@@ -109,7 +109,7 @@ class ComposeCommandTest {
                 assertEquals(exit, invocation.code().code());
             } else {
                 RunControl control = Cli.control(invocation.line());
-                int code = Cli.start(invocation.line(), errStream, control).code();
+                int code = Cli.start(invocation.line(), standardOutput, errStream, control).code();
                 assertEquals(exit, code, standardError.toString(StandardCharsets.UTF_8));
                 assertEquals(0, control.budget().accountedMemory());
             }

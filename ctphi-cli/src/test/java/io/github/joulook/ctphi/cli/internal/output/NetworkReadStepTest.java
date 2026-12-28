@@ -25,6 +25,7 @@ import io.github.joulook.ctphi.cli.internal.report.Report;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.LimitExceeded;
 import io.github.joulook.ctphi.core.api.MemoryFaults;
+import io.github.joulook.ctphi.syntax.api.Availability;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -175,6 +176,21 @@ class NetworkReadStepTest {
                 "P.ctp 1:21 error E-FEATURE-UNAVAILABLE the member 'sd' is not implemented in this build");
         checkRejected(6, components(GO, GO), "check C on system time dense { sd(a,b,0,1); }", null,
                 "P.ctp 1:19 error E-FEATURE-UNAVAILABLE the option 'time dense' is not implemented in this build");
+    }
+
+    /** What is implemented for graphs only is refused with the kind of the model, the rest without it. */
+    @Test
+    void theRefusalNamesTheNetworkIfItIsTheReason() {
+        for (List<String> constraint : List.of(
+                List.of("sd(a,b,0,1)", "the member 'sd' on a network"),
+                List.of("clauseI(a,b; #a <= #b)", "the clause 'clauseI' on a network"),
+                List.of("oblig(a -> b, [0, 5])", "the member 'oblig'"))) {
+            ReadStepRoutes.Published published = ReadStepRoutes.routeR(Budget.unlimited(), Availability.REPLAY_LEVEL,
+                    components(GO, GO), file("P.ctp", "check C on system { " + constraint.get(0) + "; }"), null, false,
+                    () -> { });
+            assertEquals(List.of("P.ctp 1:21 error E-FEATURE-UNAVAILABLE " + constraint.get(1)
+                    + " is not implemented in this build"), published.diagnostics());
+        }
     }
 
     @Test
