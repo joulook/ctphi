@@ -17,6 +17,7 @@ without a largest clock value, and the graphs of ctphi against the reference."""
 import collections
 import functools
 import os
+import re
 import tempfile
 import unittest
 
@@ -261,6 +262,12 @@ def model_files(group):
     return files
 
 
+def listed_models():
+    """The names of the models with the sizes of their graphs, from the list beside them."""
+    with open(os.path.join(MODELS, "composed.txt"), encoding="utf-8") as file:
+        return [re.fullmatch("group (.*) (states [0-9]+ edges [0-9]+)\n", line).groups() for line in file]
+
+
 @functools.cache
 def reference(limit=STATE_LIMIT):
     """The graphs of the random networks as (files, network, graph), the graph None beyond the limit."""
@@ -394,6 +401,19 @@ class ComposedReferenceTest(unittest.TestCase):
         with self.assertRaisesRegex(tick_simulator.Difference, "moves from distance 2"):
             tick_simulator.compare(wrong, 12)
 
+    def test_models(self):
+        """The search ends at distance 100, or before it keeps more than 5,000 states, to keep the test short. So
+        for the larger models it does not reach the states farthest from the start, and says nothing about the
+        largest clock values there."""
+        models = listed_models()
+        self.assertEqual(len(models), 22)
+        for group, size in models:
+            network, = composed.read(model_files(group))
+            graph = composed.Graph(network)
+            with self.subTest(group):
+                self.assertEqual(graph.lines()[4], size)
+                self.assertGreaterEqual(tick_simulator.compare(graph, 100, 5000).distance, 40)
+
     def test_random_networks_reach_every_situation(self):
         met = collections.Counter()
         invalid = beyond = 0
@@ -456,6 +476,10 @@ class ComposedDifferentialTest(unittest.TestCase):
     def test_examples(self):
         groups = [files_of(source) for source, *_ in EXAMPLES] + [files_of(INVALID)]
         groups += [model_files(group) for group, *_ in TWO_COMPONENTS]
+        self.compare(groups, [composed.dump(files, STATE_LIMIT) for files in groups])
+
+    def test_models(self):
+        groups = [model_files(group) for group, _ in listed_models()]
         self.compare(groups, [composed.dump(files, STATE_LIMIT) for files in groups])
 
     def test_random_networks(self):
