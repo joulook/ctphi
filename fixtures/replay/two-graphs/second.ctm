@@ -1,0 +1,11 @@
+// The target comes four time units after the source.
+dtg second {
+  events a, b;
+  state p0 {a};
+  state p1 {b};
+  state p2;
+  edge p0 -> p1 [4,4];
+  edge p1 -> p2 [1,1];
+  edge p2 -> p2 [1,1];
+  init p0;
+}

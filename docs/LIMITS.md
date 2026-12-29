@@ -2,7 +2,7 @@
 
 ctphi bounds the resources of a run and the inputs it reads. This page lists the limits that a
 user should know about, with what happens when one is reached. They concern every command that reads
-model files. In this build that is `compose`; `check` and `replay` are not implemented yet (see the
+model files. In this build these are `compose` and `replay`; `check` is not implemented yet (see the
 status in the [README](../README.md)). A limit on states, memory or time applies only if it is given:
 there is no default.
 
@@ -18,7 +18,10 @@ JAVA_OPTS=-Xmx4g ctphi compose network.ctm --max-memory 3G --output graph.ctm
 ```
 
 When the limit is reached, the run ends with exit code 3, or with the code of an error found in an
-input before, and, for `check` and `replay`, a report; `compose` then writes no model file. With a
+input before, and, for `check` and `replay`, a report; `compose` then writes no model file. There is one
+exception: if a single certificate reaches the memory limit while it is replayed, only its replay ends, and
+`replay` goes on with the next one, see
+[Certificates with nested repetitions](#certificates-with-nested-repetitions); the exit code is still 3. With a
 limit close to the heap size, this is not guaranteed under every garbage collector: the heap may
 run out first; the run then ends abnormally, usually with an internal error (exit code 6), and no report is
 guaranteed. No fixed margin is promised: more room between the limit and the heap size reduces
@@ -34,6 +37,16 @@ the heap about twice the memory limit, and clearly more than twice on heaps too 
 references, or choose another collector, for example with
 `JAVA_OPTS="-XX:+UseParallelGC -Xmx4g"`; under the parallel collector the measured runs of that
 case ended at the limit. As above, no margin is guaranteed.
+
+With very many input files, part of what the heap needs is not accounted for: before ctphi reads anything, it
+compares the input files with each other to find one that is given twice, and this needs memory for each file.
+Neither the memory limit nor the time limit applies to this step, so no limit helps if the heap is too small for it.
+In single runs, `replay` was given 100,000 small certificates. With a heap of 64 MiB the heap ran out, with exit code 6
+and no report, for `--max-memory 32M`, `16M` and even `1K`. With 128 MiB and `--max-memory 64M`, and with 256 MiB and
+`128M`, the run ended at the limit, with exit code 3 and a report without records. The three
+collectors tried (the default one, the serial and the parallel) gave the same results. With 4 GiB and no limit all
+certificates were confirmed. That the comparison of the input files is what fails with 64 MiB was read from the code
+and from the error messages of these runs; the content of the heap was not examined.
 
 When ctphi composes the graph of a network, the memory limit applies to the largest amount accounted
 for at any moment of the composition, not to the size of the finished graph. This peak includes the
@@ -71,6 +84,9 @@ with 100,000, the accounted size of the result was 4.4 MB and the file had 206 M
 
 ## States of a composed graph
 
+The limit `--max-states` is for all graphs of a run together: the graphs in the model files, all of them, and
+the graph that `compose` builds. Two model files with 2 states each need a limit of 4.
+
 Every state of a composed graph counts towards `--max-states` as soon as it is found, so the limit also
 ends the composition of a graph that would be far larger. A small network can have such a graph: the
 states combine the locations of all automata with the values of all clocks, and each clock counts up to
@@ -95,8 +111,8 @@ checks was about 1 second for a graph with 33 million edges, and 2.2 seconds for
 
 ## Certificates with nested repetitions
 
-No command replays certificates in this build. This section describes the checker as a library, with the
-limits that a program gives to it. The [format](schema/ctphi-certificate-1.md) is described on its own page.
+This section is about the memory and the time that [`ctphi replay`](REPLAYING.md) needs. The
+[format](schema/ctphi-certificate-1.md) of certificates is described on its own page.
 
 The checker never writes the path of a certificate out, so a number of repetitions costs almost nothing, however
 large it is. But a node may repeat a node that repeats another one, and so on. Each such level can make the
@@ -110,13 +126,16 @@ most.
 So a small file can ask for much of both. Among the measured cases, a file of 1.0 MB with 1,600 nested repetitions
 and 23,000 lines that use the outermost one needs 14.2 GB for its replay, and another file of 1.0 MB, in which 33,000
 parts of the path are the outermost of 700 repetitions, takes 17 s. Other files may cost more. A memory limit
-covers these numbers and stops such a replay, in the way that the first section describes; without a limit, the
-Java heap can run out. A program that replays certificates of others should give one.
+covers these numbers and stops such a replay; the other certificates of the run are still replayed. Without a limit
+the Java heap can run out, and then there is no report at all. So give `--max-memory` for certificates that you did not
+make yourself, with room below the heap size as the first section describes; see
+[Replaying certificates](REPLAYING.md#certificates-of-others-give-a-memory-limit).
 
-These are the measured cases, with 8 cores and 28 GB of heap, each in a Java virtual machine of its own, and for its
-first replay there; later ones were up to three and a half times as fast. *Accounted* is what the certificate keeps
-after reading, and *peak* what its replay needs besides at its largest moment. Where two times are given, the
-first is that under the parallel collector and the second that under G1.
+These are the measured cases, of the checker alone without the command, with 8 cores and 28 GB of heap, each in a
+Java virtual machine of its own, and for its first replay there; later ones were up to three and a half times as
+fast. *Accounted* is what the certificate keeps after reading, and *peak* what its replay needs besides at its
+largest moment. Where two times are given, the first is that under the parallel collector and the second that under
+G1.
 
 | Certificate | Input of the program | File | Reading | Accounted | Replay | Peak |
 |---|---|---|---|---|---|---|
@@ -162,9 +181,58 @@ delay was not measured.
 After a garbage collection, the heap that a certificate kept was never more than its accounted size, except under
 G1 with a heap of 8 GB, where it was 1.2 times that size for 1,000,000 steps.
 
+## Time of a replay with many certificates
+
+Some parts of the work of `ctphi replay` grow with a product, however small the certificates are. These two were
+measured:
+
+- **Certificates times checks.** For each certificate, the checks of the property file are searched from the first one
+  on until the one that the certificate names. A check that stands early is found at once.
+- **Certificates times states.** Each replay goes once through all states of the graph.
+
+The work also grows with the number of certificates times the size of the formula of the check, and times the number
+of model files. This was not measured.
+
+These are single runs of the whole command, with 8 cores, 16 GB of heap and the parallel collector. Each certificate
+has 18 lines, and all were confirmed unless a time limit was given:
+
+| Certificates | Checks in the property file | States of the graph | Time |
+|---|---|---|---|
+| 10,000, for the first check | 100,000 | 2 | 1.8 s |
+| 5,000, for the last check | 100,000 | 2 | 21 s |
+| 10,000, for the last check | 50,000 | 2 | 13 s |
+| 10,000, for the last check | 100,000 | 2 | 39 s |
+| 1 | 1 | 1,000,000 | 1.7 s |
+| 500 | 1 | 1,000,000 | 7.5 s |
+| 1,000 | 1 | 500,000 | 8.6 s |
+| 1,000 | 1 | 1,000,000 | 14 s |
+
+A time limit ends both measured cases: with `--timeout 5`, the run with 10,000 certificates for the last of 100,000
+checks and the one with 1,000 certificates and 1,000,000 states each took between 5.2 and 5.3 s, the start of the Java
+virtual machine included.
+
+## Pipes as input files
+
+A time limit does not end the wait for a named pipe that no program writes to: the operating system does not let ctphi
+open the file until a writer comes, and ctphi cannot check its limits before that. This holds for every command
+that reads files. For example, after `mkfifo pipe.ctm`, the command
+`ctphi compose pipe.ctm --output graph.ctm --timeout 1` waits until it is stopped from outside. Give regular files.
+
+## File names that are not UTF-8
+
+On Linux a file name can hold any bytes. With a UTF-8 locale, the Java virtual machine replaces the bytes that are not
+valid UTF-8 before ctphi sees the argument, and two consequences are known, for every command:
+
+- Two different files can look the same. With `LC_ALL=C.UTF-8`, the files named by the single byte `0xFF` or `0xFE` and
+  then `.ctm` are refused as one file given twice, with exit code 5.
+- An output can get another name. With `LC_ALL=C.UTF-8`, a report for `--output $'\xff'` is written to a file named
+  by the replacement character U+FFFD, with the exit code of a run without a problem.
+
+Use names that are valid in the locale.
+
 ## Length of an input argument
 
-A model or property argument whose text, as given on the command line, is longer than 4096
+A model, property or certificate argument whose text, as given on the command line, is longer than 4096
 UTF-16 units (in Java terms, the `String.length()` of the argument) is not read. The limit applies
 to the argument as given, not to the path it resolves to: an argument longer than 4096 units is
 refused even if it names a readable file, for example through redundant separators such as

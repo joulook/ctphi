@@ -20,29 +20,36 @@ import io.github.joulook.ctphi.cli.api.ExitCode;
 import io.github.joulook.ctphi.cli.internal.output.ComposePipeline;
 import io.github.joulook.ctphi.cli.internal.output.ComposeSpec;
 import io.github.joulook.ctphi.cli.internal.output.FileOps;
+import io.github.joulook.ctphi.cli.internal.output.OutputSpec;
+import io.github.joulook.ctphi.cli.internal.output.ReplayBody;
+import io.github.joulook.ctphi.cli.internal.output.ReportPipeline;
 import io.github.joulook.ctphi.cli.internal.output.RunControl;
 import io.github.joulook.ctphi.cli.internal.output.StartValidation;
 import io.github.joulook.ctphi.cli.internal.report.InputFile;
+import io.github.joulook.ctphi.cli.internal.report.Report;
 import io.github.joulook.ctphi.core.api.Budget;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Properties;
 
 /**
  * Handles the arguments of the {@code ctphi} command and decides its exit code.
  *
- * <p>This build answers {@code --help} and {@code --version} and runs {@code compose} by
- * {@link ComposePipeline}. The commands {@code check} and {@code replay} are parsed by the grammar of
- * {@link CommandLine}, as {@code compose} is, and their output paths are validated as the start of a
- * run does; then they are refused with {@link ExitCode#TOOL_ERROR} as not implemented, before
- * anything is read, created or removed. Anything else is a usage error.
+ * <p>This build answers {@code --help} and {@code --version}, runs {@code compose} by
+ * {@link ComposePipeline} and {@code replay} by {@link ReportPipeline} with a {@link ReplayBody}. The
+ * command {@code check} is parsed by the grammar of {@link CommandLine}, as the others are, and its
+ * output paths are validated as the start of a run does; then it is refused with
+ * {@link ExitCode#TOOL_ERROR} as not implemented, before anything is read, created or removed. Anything
+ * else is a usage error.
  *
  * <p>Text goes to the given streams with Unix line ends. The class never exits the JVM; it returns
  * the exit code to its caller.
@@ -69,19 +76,22 @@ final class Cli {
      *
      * <p>{@code --help} and {@code --version} write to {@code out}; every diagnostic and the usage
      * text after a usage error go to {@code err}. If writing to {@code out} fails, the result is
-     * {@link ExitCode#TOOL_ERROR}.
+     * {@link ExitCode#TOOL_ERROR}. A report goes to {@code reportOut}, unless {@code --output} names a
+     * file for it.
      *
      * @param args the command-line arguments, without the program name
-     * @param out the standard output stream
+     * @param out the standard output stream for help and version
+     * @param reportOut the standard output stream for a report. It must report its errors by
+     *     exceptions, which a {@link PrintStream} does not do. A run writes to one of the two streams only
      * @param err the standard error stream
      * @return the exit code of the run
      */
-    static ExitCode run(List<String> args, PrintStream out, PrintStream err) {
+    static ExitCode run(List<String> args, PrintStream out, OutputStream reportOut, PrintStream err) {
         Invocation invocation = parse(args, out, err);
         if (invocation.line() == null) {
             return invocation.code();
         }
-        return start(invocation.line(), err, control(invocation.line()));
+        return start(invocation.line(), reportOut, err, control(invocation.line()));
     }
 
     /**
@@ -134,20 +144,25 @@ final class Cli {
     }
 
     /**
-     * Runs {@code compose}. For {@code check} and {@code replay}, validates the output paths against
-     * the inputs, and the inputs against each other, then refuses the command, since this build does
-     * not implement it; nothing is then read, created or removed.
+     * Runs {@code compose} or {@code replay}. For {@code check}, validates the output paths against the
+     * inputs, and the inputs against each other, then refuses the command, since this build does not
+     * implement it; nothing is then read, created or removed.
      *
      * @param line the command line
+     * @param reportOut the standard output stream for a report, which reports its errors by exceptions
      * @param err the standard error stream
      * @param control the run's flags and budget
-     * @return the exit code of {@code compose}; for the other commands {@link ExitCode#USAGE_ERROR} if
-     *     the paths are refused, otherwise {@link ExitCode#TOOL_ERROR}
+     * @return the exit code of {@code compose} or {@code replay}; {@link ExitCode#TOOL_ERROR} also if the
+     *     run was interrupted, when no exit code is used; for {@code check} {@link ExitCode#USAGE_ERROR}
+     *     if the paths are refused, otherwise {@link ExitCode#TOOL_ERROR}
      */
-    static ExitCode start(CommandLine line, PrintStream err, RunControl control) {
+    static ExitCode start(CommandLine line, OutputStream reportOut, PrintStream err, RunControl control) {
         if (line.command() == CommandLine.Command.COMPOSE) {
             return ComposePipeline.run(new ComposeSpec(line.inputs(), line.model(), line.modelName(),
                     line.warningsAsErrors(), line.output(), err, control, FileOps.SYSTEM));
+        }
+        if (line.command() == CommandLine.Command.REPLAY) {
+            return replay(line, reportOut, err, control);
         }
         List<Path> inputs = new ArrayList<>();
         for (InputFile input : line.inputs()) {
@@ -164,6 +179,44 @@ final class Cli {
         return ExitCode.TOOL_ERROR;
     }
 
+    /**
+     * Runs {@code replay}. A build without a recorded version is refused first, since the report must
+     * state the version; nothing is then created or removed.
+     */
+    private static ExitCode replay(CommandLine line, OutputStream reportOut, PrintStream err, RunControl control) {
+        Optional<String> version = version();
+        if (version.isEmpty()) {
+            return versionMissing(err);
+        }
+        List<String> models = new ArrayList<>();
+        String property = null;
+        List<String> certificates = new ArrayList<>();
+        for (InputFile input : line.inputs()) {
+            switch (input.kind()) {
+                case CTP -> property = input.path();
+                case CTC -> certificates.add(input.path());
+                default -> models.add(input.path());
+            }
+        }
+        OptionalInt code = ReportPipeline.run(new OutputSpec(Report.Kind.REPLAY, line.format(), line.inputs(),
+                line.output(), line.evidence(), version.get(), reportOut, err, control, FileOps.SYSTEM),
+                new ReplayBody(models, property, certificates, line.modelName(),
+                        line.checks().isEmpty() ? null : line.checks(), line.warningsAsErrors()));
+        for (ExitCode exit : ExitCode.values()) {
+            if (code.isPresent() && exit.code() == code.getAsInt()) {
+                return exit;
+            }
+        }
+        // Interrupted: the process ends by the signal, so no exit code is used.
+        return ExitCode.TOOL_ERROR;
+    }
+
+    private static ExitCode versionMissing(PrintStream err) {
+        err.print(PROGRAM + ": internal error: the version of this build is not recorded\n");
+        err.flush();
+        return ExitCode.TOOL_ERROR;
+    }
+
     /** Answers {@code --help} and {@code --version}, or reports an unknown command or option. */
     private static ExitCode information(List<String> args, PrintStream out, PrintStream err) {
         String first = args.get(0);
@@ -176,9 +229,7 @@ final class Cli {
             }
             Optional<String> version = version();
             if (version.isEmpty()) {
-                err.print(PROGRAM + ": internal error: the version of this build is not recorded\n");
-                err.flush();
-                return ExitCode.TOOL_ERROR;
+                return versionMissing(err);
             }
             return write(PROGRAM + " " + version.get() + "\n", out, err);
         }
@@ -199,8 +250,8 @@ final class Cli {
                 .append("\nCommands:\n")
                 .append("  check     check the properties of a property file on a model\n")
                 .append("  compose   write the discrete timed graph of a network as a model file\n")
-                .append("  replay    re-check certificates written by 'ctphi check'\n")
-                .append("The commands 'check' and 'replay' are not implemented in this build yet.\n")
+                .append("  replay    replay certificates that show violations of checks\n")
+                .append("The command 'check' is not implemented in this build yet.\n")
                 .append("\nOptions:\n")
                 .append("  --check ID            run only this check (check, replay; repeatable, each id once)\n")
                 .append("  --model ID            the network of the .ctm files to compose (compose)\n")
@@ -209,7 +260,7 @@ final class Cli {
                 .append("  --output FILE         the report file, or the model file of compose (default: standard\n")
                 .append("                        output; compose needs one)\n")
                 .append("  --evidence DIR        write certificates into DIR, absent or empty (check)\n")
-                .append("  --max-states N        the most states of any graph the run builds\n")
+                .append("  --max-states N        the most states of all graphs read or built, together\n")
                 .append("  --max-memory SIZE     the most accounted memory, in bytes or with K, M, G or T\n")
                 .append("  --timeout DURATION    the time limit, in seconds or with ms, s, m or h\n")
                 .append("  --warnings-as-errors  treat warnings as errors\n")

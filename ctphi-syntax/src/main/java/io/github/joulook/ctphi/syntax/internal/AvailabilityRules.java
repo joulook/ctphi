@@ -129,23 +129,31 @@ public final class AvailabilityRules {
         }
     }
 
+    /**
+     * Records the constraint of a term if this level lacks it on models that are checked from {@code base}.
+     * If the level has it, but not on networks, the refusal says so.
+     */
     private void term(PropertyTerm term, int base) {
-        if (term instanceof Clause clause) {
-            feature(term.position(), base, "the clause '" + clause.keyword() + "'");
-            return;
-        }
-        Member member = (Member) term;
+        String name;
         int from;
-        if (member instanceof Member.Sd) {
-            from = base;
-        } else if (member instanceof Member.Ec || member instanceof Member.Reaction || member instanceof Member.Age
-                || member instanceof Member.Outsync || member instanceof Member.Insync
-                || member instanceof Member.ReactionLocal) {
-            from = Math.max(base, CAUSAL);
+        if (term instanceof Clause clause) {
+            name = "the clause '" + clause.keyword() + "'";
+            from = DTG_CHECKS;
         } else {
-            from = Math.max(base, MEMBERS);
+            Member member = (Member) term;
+            name = "the member '" + member.keyword() + "'";
+            if (member instanceof Member.Sd) {
+                from = DTG_CHECKS;
+            } else if (member instanceof Member.Ec || member instanceof Member.Reaction || member instanceof Member.Age
+                    || member instanceof Member.Outsync || member instanceof Member.Insync
+                    || member instanceof Member.ReactionLocal) {
+                from = CAUSAL;
+            } else {
+                from = MEMBERS;
+            }
         }
-        feature(term.position(), from, "the member '" + member.keyword() + "'");
+        boolean onlyOnNetworks = base == NETWORKS && level >= from;
+        feature(term.position(), Math.max(base, from), onlyOnNetworks ? name + " on a network" : name);
     }
 
     /** Records a feature available from {@code from} if this level lacks it and it comes first. */

@@ -41,7 +41,8 @@ public final class ComposeRuns {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         PrintStream outStream = new PrintStream(out, true, StandardCharsets.UTF_8);
-        int code = Main.run(all.toArray(String[]::new), outStream, new PrintStream(err, true, StandardCharsets.UTF_8));
+        int code = Main.run(all.toArray(String[]::new), outStream, out,
+                new PrintStream(err, true, StandardCharsets.UTF_8));
         if (out.size() > 0) {
             throw new IllegalStateException("text on standard output");
         }

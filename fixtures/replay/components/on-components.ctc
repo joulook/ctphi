@@ -1,0 +1,14 @@
+ctphi-certificate-1
+tool 0.1.0
+model f7287e2ede9bddeecfcb22443134d6a223be52805a771fb0e33dc2ae6cb235e4
+property 8bae0a132aeda026093e5820315f9d5aa34aba38f9b4c82f39ec34ae496035f8
+check on_components
+job on_components.1
+witness target-missing
+start q0
+node 1 step q0 1 1
+part 1
+trigger 0
+decided 0
+loop 0
+end

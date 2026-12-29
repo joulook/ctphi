@@ -1,0 +1,12 @@
+// One source and no target; and a register graph, which this build does not read.
+dtg waiting {
+  events a, b;
+  state q0 {a};
+  state q1;
+  edge q0 -> q1 [1,1];
+  edge q1 -> q1 [1,1];
+  init q0;
+}
+rdtg registers {
+  events a, b;
+}

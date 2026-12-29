@@ -18,6 +18,9 @@ package io.github.joulook.ctphi.cli.internal;
 
 import io.github.joulook.ctphi.cli.api.ExitCode;
 import io.github.joulook.ctphi.cli.internal.output.RunControl;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.util.List;
 
@@ -50,12 +53,15 @@ public final class Main {
      * Runs ctphi on the given arguments and exits the JVM with the resulting exit status, unless a
      * shutdown is in progress.
      *
+     * <p>A report goes to the file descriptor of standard output itself, since {@link System#out} hides
+     * failures to write. That stream is never closed.
+     *
      * @param args the command-line arguments
-     * @see #run(String[], PrintStream, PrintStream)
+     * @see #run(String[], PrintStream, OutputStream, PrintStream)
      */
     public static void main(String[] args) {
         Main main = new Main();
-        int status = main.execute(args, System.out, System.err);
+        int status = main.execute(args, System.out, new FileOutputStream(FileDescriptor.out), System.err);
         if (exitsTheJvm(main.control)) {
             System.exit(status);
         }
@@ -82,15 +88,16 @@ public final class Main {
      * created before it.
      *
      * @param args the command-line arguments
-     * @param out the standard output stream
+     * @param out the standard output stream for help and version
+     * @param reportOut the standard output stream for a report, which reports its errors by exceptions
      * @param err the standard error stream
      * @return the exit status of the run, one of the codes of {@link ExitCode}
      */
-    static int run(String[] args, PrintStream out, PrintStream err) {
-        return new Main().execute(args, out, err);
+    static int run(String[] args, PrintStream out, OutputStream reportOut, PrintStream err) {
+        return new Main().execute(args, out, reportOut, err);
     }
 
-    private int execute(String[] args, PrintStream out, PrintStream err) {
+    private int execute(String[] args, PrintStream out, OutputStream reportOut, PrintStream err) {
         try {
             Cli.Invocation invocation = Cli.parse(List.of(args), out, err);
             CommandLine line = invocation.line();
@@ -99,7 +106,7 @@ public final class Main {
             }
             control = Cli.control(line);
             try {
-                return Cli.start(line, err, control).code();
+                return Cli.start(line, reportOut, err, control).code();
             } finally {
                 control.complete();
             }

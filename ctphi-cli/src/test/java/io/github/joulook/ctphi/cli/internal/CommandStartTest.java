@@ -60,8 +60,8 @@ class CommandStartTest {
     private Path existingOutput;
     private Map<Path, byte[]> before;
 
-    /** The outcome of one run: its exit code and what it wrote to each stream. */
-    private record Outcome(ExitCode code, String out, String err) {
+    /** The outcome of one run: its exit code and what it wrote to each stream, a report to its own. */
+    private record Outcome(ExitCode code, String out, String report, String err) {
     }
 
     @BeforeEach
@@ -75,17 +75,19 @@ class CommandStartTest {
 
     private Outcome run(String... args) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream report = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
-        ExitCode code = Cli.run(List.of(args), new PrintStream(out, false, StandardCharsets.UTF_8),
+        ExitCode code = Cli.run(List.of(args), new PrintStream(out, false, StandardCharsets.UTF_8), report,
                 new PrintStream(err, false, StandardCharsets.UTF_8));
-        return new Outcome(code, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+        return new Outcome(code, out.toString(StandardCharsets.UTF_8), report.toString(StandardCharsets.UTF_8),
+                err.toString(StandardCharsets.UTF_8));
     }
 
     /** Runs the command line, checks the exit code and that the file tree is unchanged. */
     private Outcome expect(ExitCode code, String... args) throws IOException {
         Outcome outcome = run(args);
         assertEquals(code, outcome.code(), outcome.err());
-        assertEquals("", outcome.out());
+        assertEquals("", outcome.out() + outcome.report());
         assertTrue(outcome.err().startsWith("ctphi: "), outcome.err());
         if (code != ExitCode.USAGE_ERROR) {
             assertEquals(1, outcome.err().split("\n").length, outcome.err());
@@ -96,6 +98,14 @@ class CommandStartTest {
             assertArrayEquals(entry.getValue(), after.get(entry.getKey()), entry.getKey().toString());
         }
         return outcome;
+    }
+
+    /** Runs {@code replay} past its start: the inputs of these tests are refused, in a report. */
+    private void expectReportOfRefusedInputs(String... args) {
+        Outcome outcome = run(args);
+        assertEquals(ExitCode.INPUT_REJECTED, outcome.code(), outcome.err());
+        assertEquals("", outcome.out() + outcome.err());
+        assertTrue(outcome.report().endsWith("status: interrupted=no exit=4\nEND ctphi-report-1\n"), outcome.report());
     }
 
     private String p(Path path) {
@@ -122,11 +132,16 @@ class CommandStartTest {
         assertEquals("ctphi: the command 'check' is not implemented in this build\n", outcome.err());
     }
 
+    /** The command {@code replay} runs: its report takes the place of an existing file. */
     @Test
-    void unavailableReplayLeavesAnExistingOutputUnchanged() throws IOException {
-        Outcome outcome = expect(ExitCode.TOOL_ERROR, "replay", p(model), p(property), p(certificate), "--output",
-                p(existingOutput), "--format", "json");
-        assertEquals("ctphi: the command 'replay' is not implemented in this build\n", outcome.err());
+    void replayPutsItsReportInThePlaceOfAnExistingOutput() throws IOException {
+        Outcome outcome = run("replay", p(model), p(property), p(certificate), "--output", p(existingOutput),
+                "--format", "json");
+        assertEquals(ExitCode.INPUT_REJECTED, outcome.code(), outcome.err());
+        assertEquals("", outcome.out() + outcome.report() + outcome.err());
+        String report = Files.readString(existingOutput);
+        assertTrue(report.startsWith("{\n  \"schema\": \"ctphi-report-1\",\n"), report);
+        assertEquals(before.keySet(), snapshot().keySet());
     }
 
     @Test
@@ -295,8 +310,8 @@ class CommandStartTest {
         }
         Path missing = dir.resolve("missing.ctc");
         expect(ExitCode.USAGE_ERROR, "replay", p(model), p(property), p(missing), p(missing));
-        expect(ExitCode.TOOL_ERROR, "replay", p(model), p(property), p(certificate), p(copy));
-        expect(ExitCode.TOOL_ERROR, "replay", p(model), p(property), p(certificate), p(missing));
+        expectReportOfRefusedInputs("replay", p(model), p(property), p(certificate), p(copy));
+        expectReportOfRefusedInputs("replay", p(model), p(property), p(certificate), p(missing));
     }
 
     /**
@@ -439,7 +454,8 @@ class CommandStartTest {
         assertEquals(ExitCode.USAGE_ERROR, respelledTwice.code(), respelledTwice.err());
         assertTrue(respelledTwice.err().startsWith("ctphi: the input '" + hidden + "' is the input '"
                 + respelled + "', given before\n"), respelledTwice.err());
-        assertEquals(ExitCode.TOOL_ERROR, distinct.code(), distinct.err());
+        assertEquals(ExitCode.INPUT_REJECTED, distinct.code(), distinct.err());
+        assertTrue(distinct.report().contains("diagnostic: error E-IO-READ \"" + hidden + "\""), distinct.report());
         assertEquals(ExitCode.USAGE_ERROR, inspectableFirst.code(), inspectableFirst.err());
         assertEquals(ExitCode.USAGE_ERROR, inspectableLast.code(), inspectableLast.err());
         assertEquals(before.keySet(), snapshot().keySet());

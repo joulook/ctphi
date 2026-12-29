@@ -36,14 +36,16 @@ only. The build uses only Gradle's core plugins.
   reparented, and processes left running after the interpreter exits normally, may remain.
   The full output is kept in `build/tmp/diffTest/`; only its end is shown.
 - What `diffTest` adds to `check`: the checks of the report schema in `oracles/` (the golden
-  reports and their rejected variants, and reports that the Java writers produce from random
-  report models), and the differential tests of the graph algorithms, of the readers of `.ctm`,
-  `.ctp` and `.tg` files, of the composed graphs of networks, of the files that `ctphi compose`
-  writes from them, byte for byte, and of the certificate checker: its outcomes and messages. They
-  compare the Java code with second implementations written in Python from the same rules. It also
-  runs the tests of a Python reference for the distance of two events, which is not compared with the
-  Java code yet. The tests that need the Java adapter, the random reports and the differential tests,
-  run only under `diffTest`; run directly with `python3 -m unittest`, they are skipped.
+  reports and their rejected variants, reports that the Java writers produce from random
+  report models, and the reports of `ctphi replay` on the runs of `fixtures/replay/`), and the
+  differential tests of the graph algorithms, of the readers of `.ctm`, `.ctp` and `.tg` files, of
+  the composed graphs of networks, of the files that `ctphi compose` writes from them, byte for
+  byte, and of the certificate checker: its outcomes and messages. They compare the Java code with
+  second implementations written in Python from the same rules. It also runs the tests of a Python
+  reference for the distance of two events, which is not compared with the Java code yet.
+  The tests that need the Java adapter (the random reports, the runs of `ctphi replay` and the
+  differential tests) run only under `diffTest`; run directly with `python3 -m unittest`, they are
+  skipped.
 - Seven tests of `ctphi-cli` take away a permission from a temporary directory or file and are
   skipped, through a JUnit assumption, when the file system lets the user act anyway, as it does
   for root: `CommandStartTest.uninspectableInputIsNoFailureAtTheStart`,
@@ -123,7 +125,7 @@ The modules `ctphi-core`, `ctphi-syntax`, `ctphi-graph`, `ctphi-frontend`, `ctph
 | `ctphi-span`, `ctphi-causal` | fixed-span and causal-color checks |
 | `ctphi-combine` | the verdict combiner |
 | `ctphi-evidence` | certificates and explanations |
-| `ctphi-replay` | the reader of certificate files ([format](schema/ctphi-certificate-1.md)) and the independent certificate checker, which no command uses yet; it declares no dependency on the back ends |
+| `ctphi-replay` | the reader of certificate files ([format](schema/ctphi-certificate-1.md)) and the independent certificate checker, which [`ctphi replay`](REPLAYING.md) uses; it declares no dependency on the back ends |
 | `ctphi-cli` | the `ctphi` command |
 | `oracles` | the Python reference implementations and the differential tests |
 | `buildSrc` | the build's own task types |

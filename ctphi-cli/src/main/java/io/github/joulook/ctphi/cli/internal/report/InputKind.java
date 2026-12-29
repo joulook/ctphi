@@ -26,7 +26,7 @@ public enum InputKind {
     CTM("ctm"),
     /** A property file. */
     CTP("ctp"),
-    /** A certificate written by {@code ctphi check}. */
+    /** A certificate, which shows a violation of a check. */
     CTC("ctc");
 
     private final String id;

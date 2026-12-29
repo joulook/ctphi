@@ -41,7 +41,7 @@ class CommandLineTest {
     private static Outcome run(String... args) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
-        ExitCode code = Cli.run(List.of(args), utf8(out), utf8(err));
+        ExitCode code = Cli.run(List.of(args), utf8(out), out, utf8(err));
         return new Outcome(code, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
     }
 
@@ -83,8 +83,8 @@ class CommandLineTest {
                 + "Commands:\n"
                 + "  check     check the properties of a property file on a model\n"
                 + "  compose   write the discrete timed graph of a network as a model file\n"
-                + "  replay    re-check certificates written by 'ctphi check'\n"
-                + "The commands 'check' and 'replay' are not implemented in this build yet.\n"
+                + "  replay    replay certificates that show violations of checks\n"
+                + "The command 'check' is not implemented in this build yet.\n"
                 + "\n"
                 + "Options:\n"
                 + "  --check ID            run only this check (check, replay; repeatable, each id once)\n"
@@ -94,7 +94,7 @@ class CommandLineTest {
                 + "  --output FILE         the report file, or the model file of compose (default: standard\n"
                 + "                        output; compose needs one)\n"
                 + "  --evidence DIR        write certificates into DIR, absent or empty (check)\n"
-                + "  --max-states N        the most states of any graph the run builds\n"
+                + "  --max-states N        the most states of all graphs read or built, together\n"
                 + "  --max-memory SIZE     the most accounted memory, in bytes or with K, M, G or T\n"
                 + "  --timeout DURATION    the time limit, in seconds or with ms, s, m or h\n"
                 + "  --warnings-as-errors  treat warnings as errors\n"
@@ -116,14 +116,12 @@ class CommandLineTest {
         assertEquals(expected, outcome.out());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"check", "replay"})
-    void unimplementedCommandIsRefusedWithToolError(String command) {
-        Outcome outcome = command.equals("check") ? run(command, "model.ctm", "property.ctp")
-                : run(command, "model.ctm", "property.ctp", "certificate.ctc");
+    @Test
+    void unimplementedCommandIsRefusedWithToolError() {
+        Outcome outcome = run("check", "model.ctm", "property.ctp");
         assertEquals(ExitCode.TOOL_ERROR, outcome.code());
         assertEquals("", outcome.out());
-        assertEquals("ctphi: the command '" + command + "' is not implemented in this build\n", outcome.err());
+        assertEquals("ctphi: the command 'check' is not implemented in this build\n", outcome.err());
     }
 
     @ParameterizedTest
@@ -154,7 +152,7 @@ class CommandLineTest {
             }
         };
         ByteArrayOutputStream err = new ByteArrayOutputStream();
-        ExitCode code = Cli.run(List.of("--version"), utf8(broken), utf8(err));
+        ExitCode code = Cli.run(List.of("--version"), utf8(broken), broken, utf8(err));
         assertEquals(ExitCode.TOOL_ERROR, code);
         assertEquals("ctphi: could not write to standard output\n", err.toString(StandardCharsets.UTF_8));
     }
@@ -172,7 +170,7 @@ class CommandLineTest {
             }
         };
         ByteArrayOutputStream err = new ByteArrayOutputStream();
-        ExitCode code = Cli.run(List.of("--help"), utf8(unflushable), utf8(err));
+        ExitCode code = Cli.run(List.of("--help"), utf8(unflushable), unflushable, utf8(err));
         assertEquals(ExitCode.TOOL_ERROR, code);
         assertEquals("ctphi: could not write to standard output\n", err.toString(StandardCharsets.UTF_8));
     }
@@ -186,10 +184,11 @@ class CommandLineTest {
             }
         };
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        assertEquals(ExitCode.USAGE_ERROR, Cli.run(List.of(), utf8(out), utf8(broken)));
-        assertEquals(ExitCode.USAGE_ERROR, Cli.run(List.of("--bogus"), utf8(out), utf8(broken)));
-        assertEquals(ExitCode.USAGE_ERROR, Cli.run(List.of("check"), utf8(out), utf8(broken)));
-        assertEquals(ExitCode.TOOL_ERROR, Cli.run(List.of("check", "m.ctm", "p.ctp"), utf8(out), utf8(broken)));
+        assertEquals(ExitCode.USAGE_ERROR, Cli.run(List.of(), utf8(out), out, utf8(broken)));
+        assertEquals(ExitCode.USAGE_ERROR, Cli.run(List.of("--bogus"), utf8(out), out, utf8(broken)));
+        assertEquals(ExitCode.USAGE_ERROR, Cli.run(List.of("check"), utf8(out), out, utf8(broken)));
+        assertEquals(ExitCode.TOOL_ERROR,
+                Cli.run(List.of("check", "m.ctm", "p.ctp"), utf8(out), out, utf8(broken)));
         assertEquals("", out.toString(StandardCharsets.UTF_8));
     }
 

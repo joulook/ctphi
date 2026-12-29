@@ -730,6 +730,20 @@ class ReportPipelineTest {
                 "IllegalArgumentException: a check is selected once"), refusals);
     }
 
+    /** The inputs of a replay are not accepted without a certificate to replay. */
+    @Test
+    void aReplayNeedsACertificate() {
+        List<InputFile> inputs = SyntheticRuns.inputs("m.ctm", "p.ctp", "c.ctc");
+        Outcome outcome = SyntheticRuns.run(new Scenario("none", Report.Kind.REPLAY, inputs, List.of(), false,
+                (context, env) -> {
+                    SyntheticRuns.readAll(context, 3);
+                    context.acceptCertificates(List.of());
+                }), ReportFormat.TEXT, null, new ByteArrayOutputStream(), FileOps.SYSTEM);
+        assertEquals(OptionalInt.of(6), outcome.exit());
+        assertEquals("ctphi: internal error: java.lang.IllegalStateException: 'a replay run has at least one"
+                + " certificate to replay'; no complete report was delivered\n", outcome.stderr());
+    }
+
     /** Runs {@code misuse} and names the exception it throws, or says that it threw none. */
     private static String refusal(Runnable misuse) {
         try {

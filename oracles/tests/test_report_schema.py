@@ -498,6 +498,24 @@ class RejectedVariantsTest(unittest.TestCase):
         self.assert_json_rejected("replay-unselected-check-not-mentioned", lambda report: None,
                                   fixture("replay-all-confirmed")["selection"])
 
+    def test_accepted_inputs_of_a_replay_have_a_record(self):
+        # The selection is empty as well, so that only the rule on the least number refuses the report.
+        name = "replay-all-confirmed"
+
+        def no_record(report):
+            report["certificates"] = []
+        self.assert_json_rejected(name, no_record, [])
+        text = read(name + ".txt")
+        lines = text.split("\n")
+        first = next(i for i, line in enumerate(lines) if line.startswith("CTPHI-REPLAY "))
+        last = next(i for i, line in enumerate(lines) if line.startswith("status: "))
+        with self.assertRaisesRegex(SchemaError, "at least one record"):
+            report_schema.check_text("\n".join(lines[:first] + lines[last:]), [])
+
+        # Inputs that were not accepted have none.
+        name = "replay-interrupted-before-acceptance"
+        self.assertEqual([], report_schema.check_json(read(name + ".json"), [])["certificates"])
+
     def test_certificate_records_name_their_inputs(self):
         name = "replay-all-confirmed"
         selection = fixture(name)["selection"]

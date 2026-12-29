@@ -193,6 +193,7 @@ def check_content(report, selection):
         require(isinstance(records, list), "certificates is a list")
         for record in records:
             check_certificate(record, model)
+        require(records or not accepted, "a replay report with accepted inputs has at least one record")
         files = [record["file"] for record in records]
         expected = list(selection) if accepted else []
         require(files == expected, "the certificate records are " + repr(expected) + ", not " + repr(files))

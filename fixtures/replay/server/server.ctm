@@ -1,0 +1,11 @@
+// A server that answers each request after 3 to 8 time units.
+dtg Server {
+  events request, answer;
+  state idle;
+  state busy {request};
+  state done {answer};
+  edge idle -> busy [1, inf);
+  edge busy -> done [3, 8];
+  edge done -> busy [1, inf);
+  init idle;
+}

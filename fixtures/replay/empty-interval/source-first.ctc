@@ -1,0 +1,16 @@
+ctphi-certificate-1
+tool 0.1.0
+model 1ab6d4563efc8f45f2611bfbc33fe63496ec3199722f8711d5f255de6ff2b92d
+property b66461147f98235ca27065d1cc30552cc8dffe4adc0a669e45233cbdb37f385f
+check empty
+job empty.1
+witness source-before-target
+start q0
+node 1 step q0 1 1
+node 2 step q1 1 1
+part 1
+part 2
+trigger 0
+decided 0
+loop 1
+end

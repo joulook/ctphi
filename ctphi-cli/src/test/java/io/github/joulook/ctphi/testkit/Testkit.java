@@ -18,6 +18,7 @@
 package io.github.joulook.ctphi.testkit;
 
 import io.github.joulook.ctphi.cli.internal.ComposeRuns;
+import io.github.joulook.ctphi.cli.internal.ReplayRuns;
 import io.github.joulook.ctphi.cli.internal.report.RandomReports;
 import io.github.joulook.ctphi.core.api.Budget;
 import io.github.joulook.ctphi.core.api.Dtg;
@@ -91,6 +92,9 @@ import java.util.List;
  * separated by tabs, and writes the outcome of replaying the certificate, as {@link CertificateDump} describes,
  * each followed by a line {@code end}.
  *
+ * <p>{@code replay}: reads on each line the arguments of one run of the command {@code replay}, separated by
+ * tabs, runs it, and writes its exit code, the lines of its report and a line {@code end}.
+ *
  * <p>A number is written in ASCII decimal digits without a sign or leading zeros. Input that is not
  * of this form, such as a malformed number, a second {@code label} line for one state or a line
  * outside a block, is refused with one line on standard error and exit status 1; a wrong command
@@ -99,7 +103,7 @@ import java.util.List;
 public final class Testkit {
 
     private static final List<String> COMMANDS = List.of("graphs", "reports", "readers", "groups", "components",
-            "networks", "composed", "compose", "certificates");
+            "networks", "composed", "compose", "certificates", "replay");
 
     /** The largest number of states of one graph: the adapter is meant for small graphs. */
     private static final int MAX_STATES = 1_000_000;
@@ -138,9 +142,11 @@ public final class Testkit {
         if (args[0].equals("reports")) {
             return reports(in, out, errors);
         }
-        if (args[0].equals("compose")) {
+        if (args[0].equals("compose") || args[0].equals("replay")) {
             in.lines().forEach(line -> {
-                ComposeRuns.run(List.of(line.split("\t"))).forEach(out::println);
+                List<String> arguments = List.of(line.split("\t"));
+                (args[0].equals("compose") ? ComposeRuns.run(arguments) : ReplayRuns.run(arguments))
+                        .forEach(out::println);
                 out.println("end");
             });
             out.flush();

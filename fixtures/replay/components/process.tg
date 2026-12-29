@@ -1,0 +1,6 @@
+loc: 0
+prop: P Q
+trans:
+TRUE => a ; ; goto 1
+loc: 1
+prop: P

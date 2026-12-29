@@ -4,11 +4,11 @@ ctphi is a model checker for colored timed properties of discrete timed graphs a
 timed automata. It is written in Java 17 and has no runtime dependencies.
 
 > **Status: early development.** `ctphi compose` works: it writes the composed graph of a network
-> of timed automata as a model file, see [docs/COMPOSING.md](docs/COMPOSING.md). The commands `check`
-> and `replay` are recognised but not implemented yet; they exit with code 6 and the message "not
-> implemented in this build". The checker behind `replay` exists as a library, and
-> [docs/schema/ctphi-certificate-1.md](docs/schema/ctphi-certificate-1.md) describes the certificates
-> that it reads.
+> of timed automata as a model file, see [docs/COMPOSING.md](docs/COMPOSING.md). `ctphi replay` works
+> for graphs: it says of a certificate whether it shows that a check is violated, see
+> [docs/REPLAYING.md](docs/REPLAYING.md). The command `check`, which will decide checks and write
+> certificates, is recognised but not implemented yet; it exits with code 6 and the message "not
+> implemented in this build".
 
 A network is given as a model file (`.ctm`, see [docs/MODEL-FILES.md](docs/MODEL-FILES.md)) or as
 component files (`.tg`, see [docs/KRONOS-INPUT.md](docs/KRONOS-INPUT.md)).

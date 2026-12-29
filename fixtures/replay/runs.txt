@@ -1,0 +1,220 @@
+# Runs of 'ctphi replay' with their outcomes, derived by hand from the documents of the certificate and of
+# the report. An empty line separates two runs. The lines of a run:
+#   run <name>
+#   args <the arguments after 'replay', separated by one space; an argument that ends in .ctm, .tg, .ctp or
+#        .ctc is a file below fixtures/>
+#   exit <the exit code>
+#   diagnostic <the file, or - for none> <line>:<column, 0:0 for no place> <the code>
+#   record <the certificate> CONFIRMED, or REJECTED and the reason
+# with one line per diagnostic and then one per record, each in the order of the report.
+# The digests in the certificates are those of the files beside them, so a change of a model or property
+# file needs new certificates.
+
+run all-confirmed
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within7.ctc replay/one-graph/within5.ctc replay/one-graph/balance.ctc
+exit 0
+record replay/one-graph/within7.ctc CONFIRMED
+record replay/one-graph/within5.ctc CONFIRMED
+record replay/one-graph/balance.ctc CONFIRMED
+
+run one-duration-changed
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5-duration.ctc replay/one-graph/within7.ctc
+exit 1
+record replay/one-graph/within5-duration.ctc REJECTED node 2: a step's duration is outside its edge's interval
+record replay/one-graph/within7.ctc CONFIRMED
+
+run two-certificates-for-one-check
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc replay/one-graph/within5-missing.ctc
+exit 0
+record replay/one-graph/within5.ctc CONFIRMED
+record replay/one-graph/within5-missing.ctc CONFIRMED
+
+run files-of-the-certificate-checker
+args certificates/target-never-comes/model.ctm certificates/target-never-comes/property.ctp certificates/target-never-comes/example.ctc certificates/target-never-comes/loop-open.ctc certificates/target-never-comes/large-exponent.ctc
+exit 1
+record certificates/target-never-comes/example.ctc CONFIRMED
+record certificates/target-never-comes/loop-open.ctc REJECTED the loop does not end where it starts
+record certificates/target-never-comes/large-exponent.ctc CONFIRMED
+
+# The example of docs/REPLAYING.md.
+run example-of-the-documentation
+args replay/server/server.ctm replay/server/server.ctp replay/server/fast.ctc replay/server/in-time.ctc
+exit 1
+record replay/server/fast.ctc CONFIRMED
+record replay/server/in-time.ctc REJECTED the time from the trigger position to the decided position does not violate the bounds
+
+# A certificate whose check is not selected is read and compared, but has no record and no diagnostic.
+run one-check-selected
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5-duration.ctc replay/one-graph/within7.ctc --check within7
+exit 0
+record replay/one-graph/within7.ctc CONFIRMED
+
+run two-checks-selected
+args --check within7 --check within5 replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/balance.ctc replay/one-graph/within5.ctc replay/one-graph/within7.ctc
+exit 0
+record replay/one-graph/within5.ctc CONFIRMED
+record replay/one-graph/within7.ctc CONFIRMED
+
+run selected-check-without-certificate-beside-another
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc --check within5 --check uncertified
+exit 0
+record replay/one-graph/within5.ctc CONFIRMED
+
+run no-certificate-for-the-selected-check
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc --check uncertified
+exit 4
+diagnostic - 0:0 E-CTC-NONE
+
+run unknown-check-selected
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc --check absent
+exit 4
+diagnostic - 0:0 E-CHECK-UNKNOWN
+
+run unknown-check-in-a-certificate
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc replay/one-graph/unknown-check.ctc
+exit 4
+diagnostic replay/one-graph/unknown-check.ctc 5:7 E-CTC-CHECK
+
+run unknown-check-in-a-certificate-that-is-not-selected
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc replay/one-graph/unknown-check.ctc --check within5
+exit 4
+diagnostic replay/one-graph/unknown-check.ctc 5:7 E-CTC-CHECK
+
+run changed-model
+args replay/one-graph/changed-model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc replay/one-graph/within7.ctc
+exit 4
+diagnostic replay/one-graph/within5.ctc 3:7 E-CTC-INPUTS
+diagnostic replay/one-graph/within7.ctc 3:7 E-CTC-INPUTS
+
+run changed-model-and-the-certificate-not-selected
+args replay/one-graph/changed-model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc --check within7
+exit 4
+diagnostic replay/one-graph/within5.ctc 3:7 E-CTC-INPUTS
+
+run malformed-certificate-beside-another
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/no-end.ctc replay/one-graph/within5.ctc
+exit 4
+diagnostic replay/one-graph/no-end.ctc 18:1 E-CTC-SYNTAX
+
+run fewer-states-than-the-model-has
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc --max-states 1
+exit 3
+
+run as-many-states-as-the-model-has
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc --max-states 2
+exit 0
+record replay/one-graph/within5.ctc CONFIRMED
+
+# Features that the replay does not know.
+run combination
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/both.ctc
+exit 6
+diagnostic replay/one-graph/property.ctp 4:14 E-FEATURE-UNAVAILABLE
+
+run other-member
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/obligation.ctc
+exit 6
+diagnostic replay/one-graph/property.ctp 5:20 E-FEATURE-UNAVAILABLE
+
+run other-method
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/labelled.ctc
+exit 6
+diagnostic replay/one-graph/property.ctp 6:16 E-FEATURE-UNAVAILABLE
+
+run every-unknown-feature-once
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/labelled.ctc replay/one-graph/both.ctc replay/one-graph/within5.ctc replay/one-graph/obligation.ctc
+exit 6
+diagnostic replay/one-graph/property.ctp 4:14 E-FEATURE-UNAVAILABLE
+diagnostic replay/one-graph/property.ctp 5:20 E-FEATURE-UNAVAILABLE
+diagnostic replay/one-graph/property.ctp 6:16 E-FEATURE-UNAVAILABLE
+
+run unknown-features-not-selected
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/both.ctc replay/one-graph/obligation.ctc replay/one-graph/labelled.ctc replay/one-graph/within5.ctc --check within5
+exit 0
+record replay/one-graph/within5.ctc CONFIRMED
+
+run unknown-features-selected-without-certificate
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within5.ctc --check within5 --check both --check obligation --check labelled
+exit 0
+record replay/one-graph/within5.ctc CONFIRMED
+
+run unknown-feature-and-changed-model
+args replay/one-graph/changed-model.ctm replay/one-graph/property.ctp replay/one-graph/both.ctc
+exit 4
+diagnostic replay/one-graph/both.ctc 3:7 E-CTC-INPUTS
+
+run unknown-feature-and-another-error
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/both.ctc replay/one-graph/unknown-check.ctc
+exit 6
+diagnostic replay/one-graph/property.ctp 4:14 E-FEATURE-UNAVAILABLE
+diagnostic replay/one-graph/unknown-check.ctc 5:7 E-CTC-CHECK
+
+run check-on-a-network
+args replay/network/model.ctm replay/network/property.ctp replay/network/on-network.ctc
+exit 6
+diagnostic replay/network/property.ctp 1:20 E-FEATURE-UNAVAILABLE
+
+# A declaration that this build does not read, beside the graph of the check.
+run register-graph-beside-the-graph
+args replay/register-graph/model.ctm replay/register-graph/property.ctp replay/register-graph/within5.ctc
+exit 6
+diagnostic replay/register-graph/model.ctm 10:1 E-FEATURE-UNAVAILABLE
+
+# The option names the network that component files form; other models keep their own names.
+run check-on-component-files
+args replay/components/process.tg replay/components/property.ctp replay/components/on-components.ctc --model-name net
+exit 6
+diagnostic replay/components/property.ctp 1:30 E-FEATURE-UNAVAILABLE
+
+run component-files-without-the-name-of-the-check
+args replay/components/process.tg replay/components/property.ctp replay/components/on-components.ctc
+exit 4
+diagnostic replay/components/property.ctp 1:24 E-CTP-ON
+
+run name-given-with-a-model-file
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/one-graph/within7.ctc replay/one-graph/within5.ctc --model-name net
+exit 0
+record replay/one-graph/within7.ctc CONFIRMED
+record replay/one-graph/within5.ctc CONFIRMED
+
+# Certificates for checks on two graphs are replayed in two runs.
+run two-graphs
+args replay/two-graphs/first.ctm replay/two-graphs/second.ctm replay/two-graphs/property.ctp replay/two-graphs/on-first.ctc replay/two-graphs/on-second.ctc
+exit 4
+diagnostic - 0:0 E-CTC-MODELS
+
+run two-graphs-and-the-last-two-certificates-for-one
+args replay/two-graphs/first.ctm replay/two-graphs/second.ctm replay/two-graphs/property.ctp replay/two-graphs/on-first.ctc replay/two-graphs/on-second.ctc replay/two-graphs/on-second-again.ctc
+exit 4
+diagnostic - 0:0 E-CTC-MODELS
+
+run first-of-two-graphs
+args replay/two-graphs/first.ctm replay/two-graphs/second.ctm replay/two-graphs/property.ctp replay/two-graphs/on-first.ctc replay/two-graphs/on-second.ctc --check on_first
+exit 0
+record replay/two-graphs/on-first.ctc CONFIRMED
+
+run second-of-two-graphs
+args replay/two-graphs/first.ctm replay/two-graphs/second.ctm replay/two-graphs/property.ctp replay/two-graphs/on-first.ctc replay/two-graphs/on-second.ctc --check on_second
+exit 0
+record replay/two-graphs/on-second.ctc CONFIRMED
+
+run two-graphs-in-another-order
+args replay/two-graphs/second.ctm replay/two-graphs/first.ctm replay/two-graphs/property.ctp replay/two-graphs/on-first.ctc
+exit 4
+diagnostic replay/two-graphs/on-first.ctc 3:7 E-CTC-INPUTS
+
+run certificate-for-two-model-files
+args replay/one-graph/model.ctm replay/one-graph/property.ctp replay/two-graphs/on-first.ctc
+exit 4
+diagnostic replay/two-graphs/on-first.ctc 3:1 E-CTC-INPUTS
+
+run warning
+args replay/empty-interval/model.ctm replay/empty-interval/property.ctp replay/empty-interval/source-first.ctc
+exit 0
+diagnostic replay/empty-interval/property.ctp 1:24 W-CTP-EMPTY-INTERVAL
+record replay/empty-interval/source-first.ctc CONFIRMED
+
+run warning-as-error
+args replay/empty-interval/model.ctm replay/empty-interval/property.ctp replay/empty-interval/source-first.ctc --warnings-as-errors
+exit 4
+diagnostic replay/empty-interval/property.ctp 1:24 W-CTP-EMPTY-INTERVAL

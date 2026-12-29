@@ -1,0 +1,19 @@
+ctphi-certificate-1
+tool 0.1.0
+model ec7c867f5e1ba2befaf63b5925c54e95f9afa50e2e485a3d42651eedbe8925ec
+property 56570a061fc7e4c9ab08bd9f056e3b57e67ea11a71592d3c06f630fd42ff998f
+check fast
+job fast.1
+witness target-too-late
+start idle
+node 1 step idle 1 1
+node 2 step busy 1 8
+node 3 step done 1 1
+node 4 cat 3 2
+part 1
+part 2
+part 4
+trigger 1
+decided 2
+loop 2
+end

@@ -27,20 +27,25 @@ import io.github.joulook.ctphi.syntax.internal.AvailabilityRules;
 import java.util.Optional;
 
 /**
- * Whether a build can evaluate a selected check: the last step of reading, run on each selected
- * check that is free of errors after the step across all inputs ({@code E-FEATURE-UNAVAILABLE}).
- * Unselected checks are not judged.
+ * Whether a build can evaluate a check: the last step of reading, run on checks that are free of
+ * errors after the step across all inputs ({@code E-FEATURE-UNAVAILABLE}). The caller chooses the
+ * checks: {@code check} judges the selected ones, {@code replay} those for which it replays a
+ * certificate.
  *
- * <p>The judgement uses a capability level. This build's level evaluates no checks; tests can
+ * <p>The judgement uses a capability level. Each command has its own: {@link #LEVEL} for {@code check},
+ * at which this build evaluates no checks, and {@link #REPLAY_LEVEL} for {@code replay}. Tests can
  * supply other levels to exercise feature refusals.
  */
 public final class Availability {
 
-    /** The capability level of this build. */
+    /** The capability level of this build for {@code check}. */
     public static final int LEVEL = 4;
 
     /** The capability threshold for checks on a dtg with {@code sd} members and raw clauses. */
     public static final int DTG_CHECKS = AvailabilityRules.DTG_CHECKS;
+
+    /** The capability level of this build for the checks whose certificates {@code replay} replays. */
+    public static final int REPLAY_LEVEL = DTG_CHECKS;
 
     private Availability() {
     }
@@ -51,8 +56,8 @@ public final class Availability {
      *
      * @param check the check, free of errors
      * @param model the model the check resolves to, a declaration this build reads
-     * @param level the capability level of the build; {@link #LEVEL} for this build, other levels
-     *     for tests
+     * @param level the capability level of the build; {@link #LEVEL} or {@link #REPLAY_LEVEL} for this
+     *     build, other levels for tests
      * @param budget counts the work, one unit per option and node of the check, and polls on entry
      * @return the diagnostic, at that token, or empty if the build evaluates every feature
      * @throws NullPointerException if {@code check}, {@code model} or {@code budget} is null
